@@ -1,0 +1,235 @@
+    func recoveryUI(){
+        web.evaluateJavaScript("Model.forDisk(Model.demo())"){ result,error in
+            guard let files=result as? Files else{print(error as Any);exit(1)}
+            do {
+                try self.library.insert(files,as:"恢复演示")
+                let slot=try RecoverySlot.create(in:self.library)
+                try slot.write(files,name:"恢复演示")
+            }catch{print(error);exit(1)}
+            let trial="""
+            const pause=()=>new Promise(r=>setTimeout(r,40));
+            native('editorReady');
+            for(let n=0;n<60&&shade.hidden;n++)await pause();
+            if(shade.hidden||!dialog.innerText.includes('上次编辑意外中断'))throw Error('abnormal recovery not offered');
+            dialog.querySelector('button[type=submit]').click();
+            for(let n=0;n<100&&busy;n++)await pause();
+            if(all('.libraryItem').length!==2||!dialog.innerText.includes('恢复演示 恢复副本'))throw Error('recovery failed '+dialog.innerText);
+            dismiss();
+            native('editorReady');await pause();await pause();
+            if(!shade.hidden)throw Error('repeated recovery');
+            return 'PASS 异常中断恢复入口、恢复副本、恢复后不再提示';
+            """
+            self.web.callAsyncJavaScript(trial,arguments:[:],in:nil,in:.page){ result in
+                if case .failure(let error)=result{print(error);exit(1)}
+                print(try! result.get())
+                try? FileManager.default.removeItem(at:self.sandbox)
+                exit(0)
+            }
+        }
+    }
+    var exitTest:String? { CommandLine.arguments.first(where:{$0.hasPrefix("--exit-")}) }
+    func applicationWillTerminate(_ note:Notification) {
+        guard let which=exitTest else{return}
+        let actual=try! Store().scan(library.existing("退出测试"))
+        guard actual[Store.overview]!.contains("最后输入"),RecoverySlot.interrupted(in:library)==nil else {
+            print("FAIL 退出前未落盘");exit(2)
+        }
+        try? FileManager.default.removeItem(at:sandbox)
+        print("PASS 最后输入自动保存，无恢复残留",which)
+    }
+    func testExit(_ which:String){
+        DispatchQueue.global().asyncAfter(deadline:.now()+14){print("FAIL close timeout");exit(3)}
+        let start="""
+        act('new');
+        dialog.querySelector('input[name=value]').value='退出测试';
+        dialog.querySelector('button[type=submit]').click();
+        while(busy)await new Promise(resolve=>setTimeout(resolve,25));
+        if(!Auto.active())throw Error('not managed');
+        sheet.place([0,0]);document.execCommand('insertText',false,'最后输入');
+        if(!dirty)throw Error('not edited');
+        return true
+        """
+        web.callAsyncJavaScript(start,arguments:[:],in:nil,in:.page){ result in
+            if case .failure(let e)=result{print(e);exit(1)}
+            if which=="--exit-window"{self.window.performClose(nil)}
+            else {NSApp.terminate(nil)}
+        }
+    }
+    // Send events only to this temporary QA window, never the system event queue.
+    func testMouse(_ done:@escaping ()->Void){
+        func run(_ js:String,_ next:@escaping ()->Void){
+            web.evaluateJavaScript(js){_,e in
+                if let e {print(e);exit(1)}
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.16,execute:next)
+            }
+        }
+        func mouse(_ selector:String,_ dx:CGFloat,_ next:@escaping ()->Void){
+            let expr="(()=>{const b=document.querySelector('\(selector)').getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2]})()"
+            web.evaluateJavaScript(expr){v,e in
+                guard let pos=v as? [Double] else {print(e as Any);exit(1)}
+                let seq:[(NSEvent.EventType,CGFloat)] = dx==0 ? [(.leftMouseDown,0),(.leftMouseUp,0)] : [(.leftMouseDown,0),(.leftMouseDragged,dx/2),(.leftMouseDragged,dx),(.leftMouseUp,dx)]
+                func step(_ i:Int){
+                    if i>=seq.count{next();return}
+                    let (kind,shift)=seq[i]
+                    let point=self.web.convert(NSPoint(x:pos[0]+shift,y:pos[1]),to:nil)
+                    let event=NSEvent.mouseEvent(with:kind,location:point,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:self.window.windowNumber,context:nil,eventNumber:i,clickCount:1,pressure:kind == .leftMouseUp ? 0:1)!
+                    let target=self.web.hitTest(self.web.convert(point,from:nil)) ?? self.web!
+                    switch kind {
+                    case .leftMouseDown:target.mouseDown(with:event)
+                    case .leftMouseDragged:target.mouseDragged(with:event)
+                    default:target.mouseUp(with:event)
+                    }
+                    DispatchQueue.main.asyncAfter(deadline:.now()+0.16){step(i+1)}
+                }
+                step(0)
+            }
+        }
+        run("changeTheme('codex');window.beforeWidth=$('aside').offsetWidth;window.tr=[];for(const t of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','mousedown','mouseup','click'])document.addEventListener(t,e=>tr.push([e.type,e.target.id||e.target.tagName,e.clientX,e.clientY,e.buttons]),true)"){
+          mouse("#splitter",55){
+            run("if($('aside').offsetWidth!==beforeWidth+55)throw Error('mouse resize '+$('aside').offsetWidth+' '+beforeWidth+' '+JSON.stringify(tr.slice(-12)))"){
+              mouse(".tab:not(.active)",0){
+                run("if(active!=='U001')throw Error('mouse click '+active+' '+JSON.stringify(tr.slice(-14)))"){
+                  mouse(".tab:not(.active)",140){
+                    run("if(active!=='U001'||tabs[0]!=='U001')throw Error('mouse reorder '+tabs+' '+active);$('#splitter').dispatchEvent(new MouseEvent('dblclick'));reset(Model.demo(),false);go('U001');go('home')"){
+                       print("PASS 窗口鼠标拖动分界线、单击选项卡、拖动非活动标签且不误切换")
+                       done()
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+    }
+    func testWorkspace(_ done:@escaping ()->Void){
+        func key(_ symbol:String,_ code:UInt16,_ expected:Int){
+            let flags:NSEvent.ModifierFlags = symbol == "+" ? [.command,.shift]:[.command]
+            let ev=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:flags,timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,characters:symbol,charactersIgnoringModifiers:symbol,isARepeat:false,keyCode:code)!
+            let used=NSApp.mainMenu!.performKeyEquivalent(with:ev)
+            guard used && zoom==expected && abs(web.pageZoom-CGFloat(expected)/100)<0.001 else{
+                print("FAIL shortcut",symbol,used,zoom,web.pageZoom);exit(1)
+            }
+        }
+        key("0",29,100);key("=",24,110);key("+",24,120);key("-",27,110);key("0",29,100)
+        setZoom(50);precondition(zoom==70)
+        let frame=window.frame
+        window.setContentSize(NSSize(width:830,height:560))
+        setZoom(180);precondition(zoom==160)
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.4){
+            let compact="""
+                const pause=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                if(zoom!==160||innerWidth>550||$('.zoomLevel').hidden)throw Error('page zoom '+zoom+' '+innerWidth);
+                for(const id of ['code','gravity','codex']){
+                  changeTheme(id);
+                  for(const page of ['home','U001','C01']){
+                    go(page);await pause();
+                    for(const el of all('main,#tabs,#view,.scroll,#status,.richTools,.note,.head,#sidefoot')){
+                      if(el.scrollWidth>el.clientWidth+2)throw Error('overflow '+id+' '+page+' '+el.className+' '+el.id+' '+el.clientWidth+' '+el.scrollWidth);
+                    }
+                  }
+                }
+                go('home');return innerWidth
+                """
+            self.web.callAsyncJavaScript(compact,arguments:[:],in:nil,in:.page){ result in
+                switch result{
+                case .success(let w):print("PASS ⌘0、⌘=、⌘+、⌘-、缩放上下限、紧凑布局",w)
+                case .failure(let err):print(err);exit(1)
+                }
+                self.setZoom(100)
+                self.window.setFrame(frame,display:true)
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.35){
+                    let script=try! String(contentsOfFile:"测试/工作区.js",encoding:.utf8)
+                    self.web.callAsyncJavaScript(script,arguments:[:],in:nil,in:.page){ result in
+                        switch result{
+                        case .success(let v):print(v);self.testMouse(done)
+                        case .failure(let err):print(err);exit(1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let sandbox=FileManager.default.temporaryDirectory.appendingPathComponent("SkimoldQA-"+(UUID(uuidString:ProcessInfo.processInfo.environment["SKIMOLD_TEST_SESSION"] ?? "") ?? UUID()).uuidString)
+    func pair(_ name:String,_ done:@escaping ()->Void) {
+        func take(_ id:String,_ next:@escaping ()->Void) {
+            web.evaluateJavaScript("changeTheme('\(id)')"){ _,error in
+                if let error {print(error);exit(1)}
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.2){
+                    self.snap(name+"-"+id,next)
+                }
+            }
+        }
+        take("code"){take("gravity"){take("codex",done)}}
+    }
+    func webView(_ view:WKWebView,didFinish nav: WKNavigation!){
+        try! FileManager.default.createDirectory(at:sandbox,withIntermediateDirectories:true)
+        if CommandLine.arguments.contains("--recovery-ui"){recoveryUI();return}
+        if let phase=CommandLine.arguments.first(where:{$0.hasPrefix("--resume-")}){
+            testResume(phase);return
+        }
+        if let which=exitTest {testExit(which);return}
+        snap("start"){self.web.evaluateJavaScript("act('sample')")}
+        let testFiles:Files=[Store.overview:"# 伪造工作包，没有阅读规则"]
+        try! library.export(testFiles,name:"测试格式不符",to:sandbox.appendingPathComponent("伪造.zip"),current:nil)
+        DispatchQueue.main.asyncAfter(deadline:.now()+0.65){self.testWorkspace{self.pair("overview"){
+            let script=try! String(contentsOfFile:"测试/界面.js",encoding:.utf8)
+            self.web.evaluateJavaScript(script){res,error in
+                print("WebKit",res ?? "",error ?? "")
+                if error != nil{exit(1)}
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.3){ self.pair("board"){
+                    let code=try! String(contentsOfFile:"测试/联调.js",encoding:.utf8)
+                    view.callAsyncJavaScript(code,arguments:[:],in:nil,in:.page){ result in
+                      if case .failure(let err)=result { print(err);exit(1) }
+                      let root=try! self.library.folder("测试工作包")
+                      precondition(FileManager.default.fileExists(atPath:self.sandbox.appendingPathComponent("导出.zip").path))
+                      let stored=try! Store().scan(root)
+                      let intro=stored["00-总览.md"]!, unit=stored["素材/C01/U001.md"]!
+                      precondition(intro.hasPrefix("<!-- Skimold:guide/v1 -->") && intro.components(separatedBy:"Skimold:guide/v1").count==2)
+                      precondition(unit.contains("Skimold:check/v1") && unit.contains("1 张贴纸、4 枚图钉") && unit.contains("第2枚图钉为禁止"))
+                      let dest=self.sandbox.appendingPathComponent("解压测试")
+                      let unpack=Process()
+                      unpack.executableURL=URL(fileURLWithPath:"/usr/bin/ditto")
+                      unpack.arguments=["-x","-k",self.sandbox.appendingPathComponent("导出.zip").path,dest.path]
+                      try! unpack.run();unpack.waitUntilExit()
+                      let archive=try! Store().scan(dest.appendingPathComponent("测试工作包"))
+                      precondition(archive["素材/C02/U001.md"]==nil && archive["素材/C01/U001.md"]!.contains("【单元开始 C01/U001】"))
+                      precondition(archive["00-总览.md"]!.contains("](素材/C01/U001.md)") && intro.contains("](素材/C01/U001.md)"))
+                      let left=try! FileManager.default.contentsOfDirectory(atPath:self.sandbox.appendingPathComponent("Skimold/Recovery").path)
+                      precondition(left.isEmpty)
+                      print("PASS 规则、旧版保存、ZIP 解压、导出前自动保存、无历史副本残留")
+                      try? FileManager.default.removeItem(at:self.sandbox)
+                      switch result {case .success(let value):print(value);exit(0)
+                      case .failure(let err): print(err);exit(1)}
+                    }
+                } }
+            }
+        }}}
+    }
+    func snap(_ name:String,_ then:@escaping ()->Void){
+        let config=WKSnapshotConfiguration()
+        config.snapshotWidth=1240
+        web.takeSnapshot(with:config){im,e in
+            if let tiff=im?.tiffRepresentation,let data=NSBitmapImageRep(data:tiff)?.representation(using:.png,properties:[:]){
+                try! data.write(to:URL(fileURLWithPath:".build/"+name+".png"))
+            }
+            then()
+        }
+    }
+
+    func testResume(_ phase:String){
+        DispatchQueue.global().asyncAfter(deadline:.now()+15){print("FAIL restore timeout");exit(3)}
+        let js=try! String(contentsOfFile:"测试/重启.js",encoding:.utf8)
+        web.callAsyncJavaScript(js,arguments:["phase":phase],in:nil,in:.page){ result in
+            if case .failure(let error)=result{print(error);exit(1)}
+            print("PASS",phase,try! result.get())
+            if phase=="--resume-write"{self.window.performClose(nil)}
+            else if phase=="--resume-read" || phase=="--resume-focus"{NSApp.terminate(nil)}
+            else {
+                if phase=="--resume-overview"{
+                    let url=try! self.library.existing("会话测试")
+                    try! FileManager.default.moveItem(at:url,to:self.sandbox.appendingPathComponent("已移走"))
+                } else {try? FileManager.default.removeItem(at:self.sandbox)}
+                exit(0)
+            }
+        }
+    }
