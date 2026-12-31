@@ -1,6 +1,6 @@
 'use strict';
 const m=require('../源码/model'),assert=require('node:assert/strict');
-const home='00-总览.md',guide='<!-- Skimold:guide/v1 -->',end='<!-- Skimold:overview-end ',check='<!-- Skimold:check/v1';
+const home='00-总览.md',guide='<!-- Skimold:guide/v4 -->',end='<!-- Skimold:overview-end ',check='<!-- Skimold:check/v1';
 function verify(p,last=home){
  const clean=m.pack(p),files=m.forDisk(p);
  assert.equal(m.unpack(p.name,clean).hasGuide,false);
@@ -56,4 +56,15 @@ const missing={...f};delete missing[second];assert.throws(()=>m.unpack('测试',
 const fake=m.blank('保留标记');fake.intro+=guide;assert.throws(()=>m.forDisk(fake));
 const demo=verify(m.demo(),'素材/C03/U005.md');
 for(const token of ['【必须】','【禁止】','【注意】','【建议】','【示例】','**','###','图钉=N','单元开始','单元结束','墨格目录','顺序','→','（空）','00-总览.md'])assert(demo[home].split('<!-- Skimold:guide-end')[0].includes(token));
+// Exercise the frozen v1 text format without bundling a user package.
+{
+ const prior=demo[home].replace('guide/v4','guide/v1').replace(/^• 单元标题后以 .*?其余为板报，按贴纸顺序阅读。\n/m,'');
+ const old={...demo,[home]:prior},dirs=m.demo().cats.map(c=>c.id);
+ const upgrade=m.prepareImport('旧包',old,dirs);
+ assert.equal(upgrade,demo[home]);
+ assert.equal(m.prepareImport('新包',demo,dirs),null);
+ assert.deepEqual(m.forDisk(m.unpack('旧包',old).p),demo);
+ assert.throws(()=>m.prepareImport('损坏', {...old,[home]:prior.replace('可选择','必须')},dirs));
+ assert.throws(()=>m.prepareImport('缺少类别',old,dirs.slice(1)));
+}
 console.log('PASS 内置规则、每个单元回指、末尾核对、乱序和同名、图钉作用域、空包、超长正文、旧包升级、保存幂等、篡改与缺件检测');

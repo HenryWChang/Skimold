@@ -250,7 +250,7 @@
                       precondition(FileManager.default.fileExists(atPath:self.sandbox.appendingPathComponent("导出.zip").path))
                       let stored=try! Store().scan(root)
                       let intro=stored["00-总览.md"]!, unit=stored["素材/C01/U001.md"]!
-                      precondition(intro.hasPrefix("<!-- Skimold:guide/v1 -->") && intro.components(separatedBy:"Skimold:guide/v1").count==2)
+                      precondition(intro.hasPrefix("<!-- Skimold:guide/v4 -->") && intro.components(separatedBy:"Skimold:guide/v4").count==2)
                       precondition(unit.contains("Skimold:check/v1") && unit.contains("1 张贴纸、4 枚图钉") && unit.contains("第2枚图钉为禁止"))
                       let dest=self.sandbox.appendingPathComponent("解压测试")
                       let unpack=Process()

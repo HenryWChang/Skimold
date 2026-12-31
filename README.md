@@ -6,9 +6,11 @@
 
 用文稿说明任务，用板报整理材料，把例外条件钉到贴纸或某个单元格。Skimold 会把你编辑的内容整理成一份有阅读顺序的 Markdown 工作包。模型可以直接读原文，也可以借助包内的只读工具，先查看规则和图钉，再取出任务需要的记录。
 
-**v1.1.0**　·　macOS 13+　·　Apple 芯片与 Intel　·　简体中文　·　本地编辑
+**v1.1.1**　·　macOS 13+　·　Apple 芯片与 Intel　·　简体中文　·　本地编辑
 
-[下载 macOS 版](https://github.com/HenryWChang/Skimold/releases/download/v1.1.0/Skimold-1.1.0-macOS-Universal.dmg)　·　[更新说明](CHANGELOG.md)　·　[使用手册](使用说明.md)　·　[从源码构建](#从源码构建)
+[下载 macOS 版](https://github.com/HenryWChang/Skimold/releases/download/v1.1.1/Skimold-1.1.1-macOS-Universal.dmg)　·　[更新说明](CHANGELOG.md)　·　[使用手册](使用说明.md)　·　[从源码构建](#从源码构建)
+
+> **v1.1.1 兼容更新**　按 **⇧⌘I** 直接导入 v1.0.0 导出的 ZIP，无需解压。导入会创建新版副本，原 ZIP 保持不变。
 
 ![「潮汐电台」板报中并排显示的排期表、文字贴纸与单元格图钉](Codex-贴纸.png)
 
@@ -92,8 +94,8 @@ node Skimold/reader.cjs query T3 '{"where":{"场次 / 地点":"码头","场次 /
 
 ## 安装、升级与隐私
 
-- 下载 [v1.1.0 发布包](https://github.com/HenryWChang/Skimold/releases/tag/v1.1.0)，打开 DMG，把 Skimold.app 拖入「应用程序」。本版使用本地临时签名，未经 Apple Developer ID 签名或公证，macOS 可能拦截下载的应用。
-- 从 v1.0.0 升级前，先备份重要工作包并退出旧版。本版沿用原包库，已有贴纸文件按板报打开。新增的文稿、表格和阅读附件请用 v1.1.0 处理。
+- 下载 [v1.1.1 发布包](https://github.com/HenryWChang/Skimold/releases/tag/v1.1.1)，打开 DMG，把 Skimold.app 拖入「应用程序」。本版使用本地临时签名，未经 Apple Developer ID 签名或公证，macOS 可能拦截下载的应用。
+- 升级前请退出旧版。首次打开包库中的旧格式工作包时，Skimold 会校验并升级阅读说明，把原包保存在 `~/Library/Application Support/Skimold/UpgradeBackups/`。v1.1.0 中仍采用旧格式的纯文字包也适用。详见[旧包升级说明](使用说明.md#旧包升级)。
 - 按 **⇧⌘N** 新建包，**⌘O** 打开包库，**⇧⌘I** 导入原样导出的 ZIP。包库内自动保存，外部文件夹需手动保存。工作包位于 `~/Library/Application Support/Skimold/Packages/`。
 - 编辑器无需登录，不调用模型，不上传素材。工作包、索引和 ZIP **未加密**。分享前检查正文和图钉，运行阅读器前确认包的来源。模型和文件工具如何处理数据取决于你的配置。
 

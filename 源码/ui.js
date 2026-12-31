@@ -663,7 +663,7 @@ function proposedName(name,suffix){
    count++;
  }
 }
-function packageAction(op,name){
+function packageAction(op,name,upgraded=false){
  libraryReturn=true;
  if(op==='trashPackage'){
    confirmBox('删除工作包？','将「'+name+'」和其中的全部文件移到 Mac 废纸篓。确认删除吗？',()=>{
@@ -678,7 +678,8 @@ function packageAction(op,name){
  const rename=op==='renamePackage',importing=op==='commitImport';
  const proposed=rename?name:proposedName(name,importing?'':' 副本');
  const title=rename?'重命名工作包':importing?'导入到本机包库':'复制工作包';
- const hint=rename?'只修改包名，保留正文和所有文件。':importing?'格式校验通过。确认包名后导入，已有工作包将保留。':'复制「'+name+'」最近保存的版本，副本独立编辑。';
+ const hint=rename?'只修改包名，保留正文和所有文件。':importing?
+   (upgraded?'旧版格式校验通过。导入时自动升级为新版，原 ZIP 和已有工作包保持不变。':'格式校验通过。确认包名后导入，已有工作包将保留。'):'复制「'+name+'」最近保存的版本，副本独立编辑。';
  ask(title,proposed,value=>{
    libraryReturn=false;busy=true;
    native(op,importing?{name:value}:{name,newName:value});
@@ -750,7 +751,7 @@ window.nativeEvent=data=>{
   if(shade.hidden&&!busy)act(data.cmd);return
  }
  busy=false;
- if(data.importName){libraryNames=data.names;packageAction('commitImport',data.importName);return}
+ if(data.importName){libraryNames=data.names;packageAction('commitImport',data.importName,data.upgraded);return}
  if(data.importCancel){dismiss();requestLibrary();return}
  if(data.libraryError){
    libraryReturn=false;
@@ -770,9 +771,13 @@ window.nativeEvent=data=>{
  if(data.packages){showLibrary(data.packages);return}
  if(data.exported){toast('已导出 '+data.exported+(dirty&&!Auto.active()?'　当前编辑仍需 ⌘S 保存':''));return}
  if(data.opened){
-  try{let {p:dataP,legacy,hasGuide}=Model.unpack(data.name,data.opened);
+  try{let {p:dataP,legacy,hasGuide,upgradedOverview}=Model.unpack(data.name,data.opened);
    if(legacy&&data.session)throw Error('上次的包格式已变化，请手动打开。');
-   reset(dataP,!legacy,legacy,data.inLibrary&&!legacy,data.session);native(legacy?'reset':'accept');needsGuide=!hasGuide;if(!data.session)toast(legacy?'旧格式已作为副本打开，请另存为新包。':'已打开 '+p.name)
+   reset(dataP,!legacy,legacy,data.inLibrary&&!legacy,data.session);native(legacy?'reset':'accept');
+   needsGuide=!hasGuide||!!upgradedOverview;
+   if(data.upgraded)toast('旧版工作包已升级，原版已备份。');
+   else if(upgradedOverview)toast('已按新版格式打开。⌘S 保存升级，⇧⌘S 另存副本。');
+   else if(!data.session)toast(legacy?'旧格式已作为副本打开，请另存为新包。':'已打开 '+p.name)
   }catch(e){if(data.session){native('reset');startPage();requestLibrary(true);toast('无法恢复上次的工作包，请重新选择。');return}modal('无法打开这个包','<p>'+esc(e.message)+'</p>','知道了')}
  }
  if(data.saved){
