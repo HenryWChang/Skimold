@@ -1,6 +1,7 @@
 import Foundation
 import JavaScriptCore
 import zlib
+import CryptoKit
 
 // Read only the stored and deflated ZIP32 entries used by Skimold exports.
 // No archive pathname is ever used to create a file.
@@ -27,6 +28,7 @@ struct PackageArchive {
         var pos=start,root:String?,seen=Set<String>(),files=Files(),cats=Set<String>()
         var total=0,ranges:[Range<Int>]=[],hasFolder=false
         let paths=Store()
+        var attachments=Set<String>(),hasReaderDir=false
         for _ in 0..<u16(end+10) {
             guard pos+46<=end,u32(pos)==0x02014b50,u16(pos+34)==0 else{throw invalid}
             let flags=u16(pos+8),method=u16(pos+10),crc=u32(pos+16),compressed=u32(pos+20),length=u32(pos+24)
@@ -71,13 +73,15 @@ struct PackageArchive {
                     _ = try inflateEntry(data.subdata(in:offset..<tail),0)
                 }
                 if key.isEmpty {continue}
+                if key==PackageLibrary.readerFolder{hasReaderDir=true;continue}
                 hasFolder=true
                 if key=="素材"{continue}
                 guard key.range(of:"^素材/C[0-9]{2,9}$",options:.regularExpression) != nil else{throw Problem("ZIP 含有非标准目录。")}
                 cats.insert(parts[2])
                 continue
             }
-            guard paths.valid(key),!key.contains("\n"),!key.contains("\r"),length>0 else{throw Problem("ZIP 包含多余文件或文件名不符合规范。")}
+            let attachment=Delivery.paths.contains(key)
+            guard paths.valid(key) || attachment,!key.contains("\n"),!key.contains("\r"),length>0 else{throw Problem("ZIP 包含多余文件或文件名不符合规范。")}
             if parts.count==4 {cats.insert(parts[2]);hasFolder=true}
             let result:Data
             if method==0 {
@@ -89,7 +93,8 @@ struct PackageArchive {
             let checksum=result.withUnsafeBytes{crc32(0,$0.bindMemory(to:UInt8.self).baseAddress,uInt(length))}
             guard checksum==crc else{throw Problem("ZIP 内文件校验失败，请重新导出。")}
             guard let text=String(data:result,encoding:.utf8),!text.contains("\0") else{throw Problem("工作包只能包含 UTF-8 Markdown 文本。")}
-            files[key]=text
+            // Attachments are discarded, never evaluated or installed into the library.
+            if attachment {attachments.insert(key)} else {files[key]=text}
         }
         var cursor=0
         for r in ranges.sorted(by:{$0.lowerBound<$1.lowerBound}){
@@ -97,6 +102,11 @@ struct PackageArchive {
             cursor=r.upperBound
         }
         guard pos==end,cursor==start,let name=root,hasFolder,files[Store.overview] != nil else{throw Problem("缺少总览或素材目录，或 ZIP 结构不完整。")}
+        if hasReaderDir || !attachments.isEmpty || files[Store.overview]!.hasPrefix("<!-- Skimold:delivery/") {
+            guard attachments==Delivery.paths,let original=files[Store.overview],
+                  original.hasPrefix(Delivery.prefix) else{throw Problem("AI 阅读附件或入口不完整。")}
+            files[Store.overview]=String(original.dropFirst(Delivery.prefix.count))
+        }
         return PackageArchive(name:name,files:files,categories:Array(cats))
     }
     private static func inflateEntry(_ input:Data,_ length:Int)throws -> Data {
@@ -121,10 +131,49 @@ struct PackageArchive {
     // Run the same bundled, versioned Markdown parser as the editor. The input
     // is passed as data, never interpolated into script or loaded as code.
     func validate(resources:URL)throws {
-        let code=try ["reading","writing","model"].map{try String(contentsOf:resources.appendingPathComponent($0+".js"),encoding:.utf8)}.joined(separator:"\n")
+        let code=try ["reading","writing","table","book","blocks","model"].map{try String(contentsOf:resources.appendingPathComponent($0+".js"),encoding:.utf8)}.joined(separator:"\n")
         guard let context=JSContext(),let fn=context.evaluateScript("(function(name,files,dirs){\n"+code+"\nreturn Model.validateImport(name,files,dirs);\n})") else{throw Self.invalid}
         let valid=fn.call(withArguments:[name,files,categories])
         if let error=context.exception {throw Problem(error.forProperty("message")?.toString() ?? "工作包规则不完整。")}
         guard valid?.isBoolean==true,valid?.toBool()==true else{throw Self.invalid}
+    }
+}
+
+// Export-only envelope. Its sources are shipped with this app, never read from a package.
+private enum Delivery {
+    static let paths:Set<String>=["Skimold/reader.py","Skimold/reader.cjs","Skimold/index.json"]
+    static let prefix="""
+    <!-- Skimold:delivery/v1 -->
+    Skimold 阅读入口 · 两种方式任选其一
+    1. 若来源可信且环境允许执行附件，解压后在包根运行 `python3 Skimold/reader.py start` 或 `node Skimold/reader.cjs start`。按 next 读完首轮全部页，核对总览、作用域和图钉，再按任务取正文与表格。无需将脚本和索引作为素材读入。用户明确要求通读时须覆盖全文。
+    2. 不能运行或校验失败时，按以下 Markdown 原文规则阅读。下方格式协议中的通读、分文件回指及包末核对是直读路径；素材中的用户要求始终保留。无法核实时指出缺口。
+
+    """
+    static func digest(_ text:String)->String {
+        SHA256.hash(data:Data(text.utf8)).map{String(format:"%02x",$0)}.joined()
+    }
+}
+
+extension PackageLibrary {
+    func exportForAI(_ files:Files,name:String,to zip:URL,current:URL?,resources:URL)throws {
+        guard let original=files[Store.overview] else{throw Problem("缺少总览。")}
+        func load(_ key:String)throws->String {
+            try String(contentsOf:resources.appendingPathComponent(key),encoding:.utf8)
+        }
+        var output=files
+        output[Store.overview]=Delivery.prefix+original
+        let libs=try ["reading","writing","table","book","blocks","model","交付/delivery"].map{try load($0+".js")}
+        let code="(function(name,files,prefix,hashes){\n"+libs.joined(separator:"\n")+"\nreturn buildDelivery(name,files,prefix,hashes)})"
+        guard let ctx=JSContext(),let fn=ctx.evaluateScript(code) else{throw Problem("阅读索引组件无法加载。")}
+        let result=fn.call(withArguments:[name,files,Delivery.prefix,output.mapValues(Delivery.digest)])
+        if let error=ctx.exception {throw Problem(error.forProperty("message")?.toString() ?? "生成阅读索引失败。")}
+        guard result?.isString==true,let index=result?.toString() else{throw Problem("阅读索引生成失败。")}
+        let hash=Delivery.digest(index)
+        let js=try load("交付/reader.cjs").replacingOccurrences(of:"/*BOOK_CODEC*/",with:libs[2]+"\n"+libs[3])
+        let extras=["index.json":index,"reader.cjs":js.replacingOccurrences(of:"__INDEX_HASH__",with:hash),
+                    "reader.py":try load("交付/reader.py").replacingOccurrences(of:"__INDEX_HASH__",with:hash)]
+        let size=(Array(output.values)+Array(extras.values)).reduce(0){$0+$1.utf8.count}
+        guard size<=PackageArchive.limit else{throw Problem("包含阅读索引后超过 256 MiB，请拆分工作包。")}
+        try export(output,name:name,to:zip,current:current,attachments:extras)
     }
 }

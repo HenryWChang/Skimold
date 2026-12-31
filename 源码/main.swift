@@ -283,6 +283,17 @@ final class App:NSObject,NSApplicationDelegate,WKScriptMessageHandler,NSWindowDe
         }
         do {
             switch op {
+            case "editCommand":
+                guard window.isKeyWindow, let command=data["command"] as? String,
+                      ["copy","cut","paste"].contains(command) else {return}
+                if command=="copy",let block=data["text"] as? String {
+                    let board=NSPasteboard.general
+                    board.clearContents()
+                    board.setString(block,forType:.string)
+                } else {
+                    // Let WebKit deliver the normal editing events to the focused field.
+                    NSApp.sendAction(Selector(command+":"),to:web,from:self)
+                }
             case "editorReady":
                 webReady=true
                 startEditor()
@@ -391,7 +402,8 @@ final class App:NSObject,NSApplicationDelegate,WKScriptMessageHandler,NSWindowDe
                     let lib=library, current=store.root
                     DispatchQueue.global(qos:.userInitiated).async {
                         do {
-                            try lib.export(files,name:name,to:dest,current:current)
+                            guard let resources=Bundle.main.resourceURL else{throw Problem("缺少阅读器资源。")}
+                            try lib.exportForAI(files,name:name,to:dest,current:current,resources:resources)
                             DispatchQueue.main.async{self.send(["exported":dest.lastPathComponent])}
                         } catch {
                             DispatchQueue.main.async{self.send(["error":error.localizedDescription])}

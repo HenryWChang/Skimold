@@ -89,7 +89,7 @@ act('external');await wait();check(disk&&p.name==='测试工作包','open extern
 go('home');
 act('addCat');fill('空类');
 go('home');sheet.place([0,0],[0,2]);act('links');
-dialog.querySelector('select').value="素材/C01/U001.md";submit();
+dialog.querySelector('[data-path="素材/C01/U001.md"]').click();submit();
 orderTree('U001','C02','inside');orderTree('C02','C01','before');
 act('save');await wait();await openTest();
 check(p.cats[0].id==='C02'&&cur('U001').c.id==='C02'&&p.intro.includes('](素材/C02/U001.md)'),'disk reorder');
@@ -146,7 +146,7 @@ const activeField=$('.noteText');
 let continuous=false;
 for(let k=0;k<15;k++){
  activeField.value=original+' '+k;activeField.dispatchEvent(new Event('input',{bubbles:true}));
- await new Promise(r=>setTimeout(r,420));
+ await new Promise(r=>setTimeout(r,480));
  if(!dirty)continuous=true;
 }
 check(continuous,'continuous input not flushed');

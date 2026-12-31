@@ -46,18 +46,25 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 .title{font-size:25px;font-weight:600;line-height:1.4;color:#f1f1f1;letter-spacing:.35px;max-width:100%}
 .title.editable{cursor:text}.title.editable:hover{box-shadow:0 1px #666}.meta{font-size:12px;color:#adb4bd;margin-top:7px;display:flex;gap:9px;align-items:center}.dot{color:#6a6d72}
 .switch{background:#171717;padding:3px;border:1px solid #343434;border-radius:6px;display:inline-flex;gap:3px}.switch button{color:#9a9da4;font-size:12px}.switch .active{background:#363636;color:white;box-shadow:0 1px 3px #0004}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(306px,100%),1fr));align-items:start;gap:16px;padding:2px}
-.note{--tone:#74baff;--wash:#222d37;min-width:0;border-radius:9px;border:1px solid color-mix(in srgb,var(--tone) 27%,#222);background:var(--wash);padding:0 16px;box-shadow:0 3px 7px #09090921;position:relative;overflow:hidden}
+.grid{display:grid;--track:306px;grid-template-columns:repeat(auto-fill,minmax(min(var(--track),100%),1fr));align-items:start;gap:16px;padding:2px}
+.note{--note-pad:16px;--note-head:51px;--tone:#74baff;--wash:#222d37;min-width:0;border-radius:9px;border:1px solid color-mix(in srgb,var(--tone) 27%,#222);background:var(--wash);padding:0 var(--note-pad);box-shadow:0 3px 7px #09090921;position:relative;overflow:hidden}
 .mint{--tone:#63cead;--wash:#202f2c}.gold{--tone:#eac072;--wash:#332e24}.violet{--tone:#bc9af5;--wash:#2d2938}.rose{--tone:#ee96ae;--wash:#36272e}.gray{--tone:#b1b9c6;--wash:#2b2d31}.blue{--tone:#74baff;--wash:#222d37}
 .note:focus-within,.note.overdrop{outline:1px solid var(--tone)}.note.dragging{opacity:.4}
-.notehead{min-height:51px;display:flex;gap:7px;align-items:center}
+.notehead{min-height:var(--note-head);display:flex;gap:5px;align-items:center}
+.notehead .grip,.notehead .mini{display:inline-flex;align-items:center;justify-content:center;flex:none;height:25px}
 .grip{cursor:grab;color:var(--tone);opacity:.66;margin-left:-5px;padding:3px}.grip:active{cursor:grabbing}
-.tag{min-width:60px;max-width:calc(100% - 100px);font-weight:550;color:var(--tone);border-radius:5px;background:color-mix(in srgb,var(--tone) 12%,transparent);padding:3px 8px;line-height:19px;font-size:12px}
-.tag::placeholder{color:inherit;opacity:.7}.tag:focus{outline:1px solid var(--tone)}
+.tag{field-sizing:content;min-width:69px;max-width:320px;height:25px;font-weight:550;color:var(--tone);border-radius:5px;background:color-mix(in srgb,var(--tone) 12%,transparent);padding:3px 8px;line-height:19px;font-size:12px}
+.tag::placeholder{color:inherit;opacity:.7}.tag:focus{outline:1px solid var(--tone);text-align:start}
+.notehead .tag:not(:focus){text-align:center;text-overflow:ellipsis}
 .note textarea{font-size:14px;line-height:1.84;min-height:112px;color:#e1e3e5;overflow-y:hidden;letter-spacing:.15px}
-.notefoot{color:#adb4bd;font-size:11px;display:flex;align-items:center;gap:7px;margin-top:10px;min-height:36px;border-top:1px solid #ffffff10}
+.notefoot{color:#adb4bd;font-size:11px;display:flex;align-items:center;gap:7px;margin-top:10px;min-height:34px;border-top:1px solid #ffffff10}
 .note .mini{color:#c0c1c6}.color{background:var(--tone);height:11px;width:11px;border-radius:50%;display:inline-block}
 .addnote{min-height:210px;border:1px dashed #484b50;border-radius:9px;color:#9ba0a7;flex-direction:column;gap:10px}.addnote svg{height:24px;width:24px}
+/* Use one explicit row, not a grid track per few pixels of document height.
+   The tallest bottom edge determines scroll height even on very long boards. */
+.grid.fitted{grid-template-columns:repeat(var(--columns),minmax(0,1fr))}
+.grid.fitted>*{grid-row:1}
+.grid.fitted>.note.spread .noteText{min-height:52px}
 .addnote:hover{color:var(--blue);border-color:#3980af;background:#1c2934}
 #status{display:flex;align-items:center;background:#191919;height:24px;border-top:1px solid #303030;font-size:11.5px;color:#b9babe;gap:14px;padding-right:14px}
 #status .brand{background:#007acc;color:#fff;padding:1px 11px;display:flex;align-items:center;gap:5px;height:24px}
@@ -91,14 +98,12 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 #toast{position:fixed;bottom:40px;right:22px;max-width:420px;padding:11px 16px;z-index:15;background:#323337;border-radius:6px;border:1px solid #46474b;box-shadow:0 5px 18px #0006}
 .hit{text-align:left;display:block;width:100%;min-height:44px;padding:7px 14px}
 .hit small{display:block;color:#999;overflow:hidden;text-overflow:ellipsis}.counts{font-size:11.5px;color:#9b9fa4}
-@media(max-width:1060px){aside{width:213px}.pad{padding:20px}.grid{grid-template-columns:repeat(auto-fill,minmax(min(254px,100%),1fr));gap:12px}.head{gap:7px}.title{font-size:21px}.hideSmall{display:none}}
+@media(max-width:1060px){aside{width:213px}.pad{padding:20px}.grid{--track:254px;gap:12px}.head{gap:7px}.title{font-size:21px}.hideSmall{display:none}}
 .note textarea{max-height:min(47vh,440px);overflow-y:auto}
-.note .tag{max-width:calc(100% - 126px)}
 #dialog:has(.longtext){width:min(900px,90vw);max-height:93vh}
 .longtext{margin-top:14px;border:1px solid #404040;border-radius:6px;background:#1d1d1d;line-height:1.95;height:60vh;padding:18px 24px;font-size:15px;tab-size:2}
 .longtext:focus{border-color:#356383}
 .note .mini svg{height:15px;width:15px}
-.tag:focus{min-width:70px}
 
 /* Use the workspace palette for the overview, sharing each mark color with its toolbar swatch. */
 .richTools{padding:8px 14px;min-height:49px;gap:3px;background:var(--bg-note)}
@@ -126,6 +131,22 @@ main{flex:1;min-width:0;display:flex;flex-direction:column}
 .prose [data-url]{text-decoration:underline;text-decoration-color:currentColor;text-underline-offset:4px}
 .prose [data-url]:not([data-mark]){color:var(--jump)}
 #readable [data-url]{cursor:pointer}
+#linkHint{
+ position:fixed;z-index:4;display:flex;align-items:flex-start;gap:9px;pointer-events:none;
+ max-width:min(340px,calc(100vw - 20px));padding:10px 13px;border-radius:10px;
+ --surface:color-mix(in srgb,var(--txt) 7%,var(--base));
+ --rim:color-mix(in srgb,var(--txt) 18%,var(--base));
+ background:var(--surface);border:1px solid var(--rim);box-shadow:0 5px 18px #0005;
+ color:var(--txt);line-height:1.45;overflow-wrap:anywhere
+}
+#linkHint svg{color:var(--jump);margin-top:1px}
+#linkHint.missing svg{color:var(--attention)}
+#linkHint strong{font-weight:600}
+#linkHint .mono{margin-top:3px;color:var(--muted);font-size:11px}
+#linkHint::after{content:"";position:absolute;left:var(--tip);top:0;width:9px;height:9px;
+ background:var(--surface);border:solid var(--rim);border-width:1px 0 0 1px;
+ transform:translate(-50%,-55%) rotate(45deg)}
+#linkHint.above::after{top:100%;transform:translate(-50%,-45%) rotate(225deg)}
 .prose ::selection{background:var(--select);color:#fff}
 .paper .toc{margin-top:29px}
 @media (max-width:1160px){
@@ -221,7 +242,12 @@ button.themeButton:focus-visible{outline:1px solid var(--accent)}
 [data-theme="gravity"] .note textarea{color:#edf0fa}
 [data-theme="gravity"] .notefoot{color:#b7bfd2}
 [data-theme="gravity"] .addnote{color:#aebbd4;border-color:#46526b;border-radius:17px}
-[data-theme="gravity"] .addnote:hover{background:#212a3a;color:#c4dcff}
+[data-theme="gravity"] /* Use one explicit row, not a grid track per few pixels of document height.
+   The tallest bottom edge determines scroll height even on very long boards. */
+.grid.fitted{grid-template-columns:repeat(var(--columns),minmax(0,1fr))}
+.grid.fitted>*{grid-row:1}
+.grid.fitted>.note.spread .noteText{min-height:52px}
+.addnote:hover{background:#212a3a;color:#c4dcff}
 [data-theme="gravity"] #pop,[data-theme="gravity"] #dialog,[data-theme="gravity"] #toast{background:#242935;border-color:#394155;border-radius:15px;box-shadow:0 8px 24px #070a115c}
 [data-theme="gravity"] #pop button:hover{background:#374763}
 [data-theme="gravity"] #pop hr{border-color:#41495b}
@@ -234,9 +260,6 @@ button.themeButton:focus-visible{outline:1px solid var(--accent)}
 }
 
 /* Pins stay inside the current note, above its footer. */
-.notehead{gap:5px}
-.notehead .tag{min-width:0;max-width:calc(100% - 150px)}
-.notehead .grip{flex:none}
 .notehead .pinAdd svg{width:17px;height:17px}
 .notehead .pinAdd.hasPins,.notehead .pinAdd:hover{color:var(--tone)}
 .notehead .pinAdd.hasPins svg{fill:color-mix(in srgb,var(--tone) 27%,transparent)}
@@ -245,18 +268,18 @@ button.themeButton:focus-visible{outline:1px solid var(--accent)}
 .pinRow{display:flex;align-items:flex-start;gap:7px;padding:7px 5px 7px 7px;border-radius:6px;
   border:1px solid transparent;background:color-mix(in srgb,var(--swatch) 7%,#12151b85)}
 .pinRow:focus-within{border-color:color-mix(in srgb,var(--swatch) 66%,transparent);background:#15191f8a}
-.pinRow .pinLabel{color:var(--swatch);font-weight:600;font-size:12px;min-height:23px;padding:1px 4px;gap:3px;flex:none}
+.pinRow .pinLabel{color:var(--swatch);font-weight:600;font-size:12px;min-height:25px;padding:1px 4px;gap:3px;flex:none}
 .pinLabel svg,.pinRemove svg{width:14px;height:14px}
 .note .pinRow textarea.pinText{color:var(--swatch);font-size:13px;font-weight:500;flex:1;min-width:0;
-  min-height:23px;line-height:1.75;max-height:220px;overflow-y:auto;overflow-wrap:anywhere;padding:0}
+  min-height:23px;line-height:23px;max-height:220px;overflow-y:auto;overflow-wrap:anywhere;padding:0}
 .pinText::placeholder{color:var(--muted);font-weight:400}
-.pinRow .pinRemove{flex:none;min-height:22px;padding:2px;color:var(--muted);opacity:.68}
+.pinRow .pinRemove{flex:none;min-height:25px;padding:2px;color:var(--muted);opacity:.68}
 .pinRow:hover .pinRemove,.pinRow:focus-within .pinRemove{opacity:1}
 .pinRow .pinRemove:hover{color:var(--danger)}
 #pop .pinChoice{color:var(--swatch);gap:10px;padding:7px 10px;min-width:145px}
 #pop .pinChoice:hover{background:color-mix(in srgb,var(--swatch) 13%,transparent)}
 [data-theme="gravity"] .pinRow{border-radius:11px}
-@media(max-width:1000px){.notehead{gap:3px}.notehead .mini{padding-inline:2px;min-width:20px}.notehead .tag{max-width:calc(100% - 121px)}}
+@media(max-width:1000px){.notehead{gap:3px}.notehead .mini{padding-inline:2px;min-width:20px}}
 
 /* Split view and tab strip */
 #rail,aside,#tabs,.tools,#crumb{flex-shrink:0}
@@ -282,17 +305,17 @@ body[data-drag] *{-webkit-user-select:none!important}
 #dialog .longtext{flex:1;min-height:105px;height:auto}
 #dialog:not(:has(.longtext)){width:415px!important;height:auto!important}
 main{container:workpane / inline-size}
-@container workpane (max-width:790px){
+/* Use rem for container breakpoints so they track WKWebView page zoom. */
+@container workpane (max-width:49.375rem){
  .richTools{padding:5px 7px;gap:1px}
  .richTools :is(button,.switch button){padding:4px}
  .richTools .switch svg{display:none}
  .richTools .sep{margin-inline:1px}
  .pad,.paper{padding-inline:20px}
- .grid{grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:12px}
+ .grid{--track:260px;gap:12px}
  .notehead .mini{padding-inline:2px;min-width:20px}
- .notehead .tag{max-width:calc(100% - 123px)}
 }
-@container workpane (max-width:630px){
+@container workpane (max-width:39.375rem){
  .richTools .tone{font-size:0;gap:0;padding:7px}
  .richTools .tone i{height:12px;width:12px}
  .richTools .switch{gap:0}
@@ -300,7 +323,7 @@ main{container:workpane / inline-size}
  .head>.grow{flex-basis:100%}
  .head{margin-bottom:14px}
 }
-@container workpane (max-width:470px){
+@container workpane (max-width:29.375rem){
  #tabs .tabactions{padding-inline:3px;gap:0}
  #tabs .themeButton{padding-inline:6px;margin-right:2px}
  .themeName,.themeButton .sm{display:none}
@@ -308,8 +331,13 @@ main{container:workpane / inline-size}
  .richTools .switch{margin-left:auto}
  .pad,.paper{padding:14px}
  .prose .para[data-h="1"]{font-size:28px}
- .note{padding-inline:10px}
+ .note{--note-pad:10px}
  #crumb{padding-inline:5px}
+}
+@container workpane (max-width:22rem){
+ .head:has([data-a="addCard"]){gap:5px}
+ .head :is([data-a="addCard"],[data-a="addTableCard"]){padding-inline:7px;flex:1}
+ .head :is([data-a="addCard"],[data-a="addTableCard"],.switch button) svg{display:none}
 }
 @media(max-width:720px){
  #status{gap:5px;padding-right:6px}
@@ -317,7 +345,9 @@ main{container:workpane / inline-size}
  #status .row:last-child{display:none}
  #sidefoot svg{display:none}
  #pop.float{flex-wrap:wrap;max-width:97vw}
- .bar{padding-inline:7px;gap:0}
+ #side .bar{padding-inline:7px;gap:0}
+ .bar button{padding-inline:3px}
+ .bar>.grow{white-space:nowrap}
 }
 @media(prefers-reduced-motion:reduce){.tablist.sorting .tab:not(.moving){transition:none}}
 
@@ -386,7 +416,12 @@ main{container:workpane / inline-size}
  [data-theme="codex"] .note textarea.noteText{color:#ededed}
  [data-theme="codex"] .pinRow{border-radius:10px;background:color-mix(in srgb,var(--swatch) 8%,#202020)}
  [data-theme="codex"] .addnote{border-radius:15px;border-color:#525252;color:#b7b7b7}
- [data-theme="codex"] .addnote:hover{color:#fff;background:#ffffff06;border-color:#838383}
+ [data-theme="codex"] /* Use one explicit row, not a grid track per few pixels of document height.
+   The tallest bottom edge determines scroll height even on very long boards. */
+.grid.fitted{grid-template-columns:repeat(var(--columns),minmax(0,1fr))}
+.grid.fitted>*{grid-row:1}
+.grid.fitted>.note.spread .noteText{min-height:52px}
+.addnote:hover{color:#fff;background:#ffffff06;border-color:#838383}
  [data-theme="codex"] #pop,[data-theme="codex"] #dialog,[data-theme="codex"] #toast{background:#292929;border-color:#414141;border-radius:15px;box-shadow:0 8px 28px #0005}
  [data-theme="codex"] #pop button:hover{background:#3a3a3a}
  [data-theme="codex"] #pop hr{border-color:var(--edge)}
@@ -395,7 +430,7 @@ main{container:workpane / inline-size}
  [data-theme="codex"] .raw{color:#e0e0e0}
 [data-theme="codex"] main{background:var(--base)}
 [data-theme="codex"] .richTools{margin-bottom:3px}
-@container workpane (max-width:470px){
+@container workpane (max-width:29.375rem){
  [data-theme="codex"] .richTools{margin-inline:6px}
  [data-theme="codex"] #tabs{padding-inline:5px;gap:3px}
  .richTools .tone{font-size:0;padding-inline:5px}
@@ -420,7 +455,7 @@ body[data-drag="tree"] *{cursor:grabbing!important}
 .libraryItem svg:first-child{color:var(--accent)}
 #dialog .libraryEmpty{text-align:center;margin:22px 0;color:var(--muted)}
 #dialog .externalBtn{padding-inline:2px 8px}
-@container workpane (max-width:475px){
+@container workpane (max-width:29.6875rem){
  #tabs .zipButton{display:none}
  #tabs .themeName,#tabs .themeButton svg.sm{display:none}
 }
@@ -454,3 +489,93 @@ body.landing :is(#workspace,#status),body:not(.landing) #start{display:none}
 .startColumns button:hover{background:var(--over)}
 .startColumns>div{min-width:0}
 .startColumns .sampleLink{color:var(--muted);margin-top:12px}
+
+/* Category selection in the new document form. */
+#dialog:has(.categoryPicker){overflow:visible}
+.categoryPicker{position:relative;margin-bottom:13px}
+.categoryPicker>span{color:var(--muted)}
+.categoryPicker button,.categoryPicker [role=option]{display:flex;align-items:center;gap:9px;text-align:left;min-height:36px;padding:7px 10px}
+.categoryPicker button{margin-top:6px}
+.categoryPicker button[aria-expanded=true]{border-color:var(--accent)}
+.categoryPicker button[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.categoryPicker svg{color:var(--muted);width:16px;height:16px}
+.categoryPicker svg:first-child,.categoryPicker [aria-selected=true] svg{color:var(--accent)}
+.categoryPicker .mono{font-size:11px;color:var(--muted)}
+#categoryOptions{position:absolute;left:0;right:0;top:calc(100% + 5px);z-index:2;overflow:auto;overscroll-behavior:contain;
+ border:1px solid color-mix(in srgb,var(--txt) 20%,var(--base));background:color-mix(in srgb,var(--txt) 5%,var(--base));box-shadow:0 8px 24px #0006;border-radius:9px;padding:4px}
+.categoryPicker [role=option]{cursor:pointer;border-radius:6px}
+.categoryPicker [role=option]:not([aria-selected=true]) svg:last-child{visibility:hidden}
+.categoryPicker [role=option]:hover,.categoryPicker [role=listbox]:not(:hover) .current{background:var(--select)}
+.categoryPicker [role=option][aria-selected=true]{color:var(--jump)}
+
+/* Keep all four cell-pin types visible while writing the note. */
+#dialog .pinKinds{border:0;padding:0;margin:0 0 15px;min-width:0;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pinKinds legend{padding:0;margin-bottom:7px;color:var(--muted)}
+#dialog .pinKinds label{position:relative;margin:0;color:var(--swatch);cursor:pointer}
+.pinKinds input{position:absolute;opacity:0;width:1px;height:1px}
+.pinKinds span{display:flex;gap:5px;align-items:center;justify-content:center;min-height:36px;font-weight:550;
+ border-radius:7px;border:1px solid color-mix(in srgb,var(--txt) 15%,transparent)}
+.pinKinds svg{width:15px;height:15px}
+.pinKinds label:hover span{background:color-mix(in srgb,var(--swatch) 8%,transparent)}
+.pinKinds input:checked+span{background:color-mix(in srgb,var(--swatch) 17%,transparent);border-color:var(--swatch)}
+.pinKinds input:checked+span svg{fill:var(--swatch)}
+.pinKinds input:focus-visible+span{outline:2px solid var(--swatch);outline-offset:2px}
+.removeGridPin{color:var(--danger);margin-right:auto}
+
+/* 总览 · 跳转目标复用侧栏的文件树样式，独立控制折叠和选中状态 */
+#dialog:has(.linkBrowser){width:min(490px,93vw)!important}
+.linkTools,.linkSearch{display:flex;align-items:center;gap:8px}
+.linkSearch,#linkTree{background:var(--panel);border:1px solid color-mix(in srgb,var(--txt) 13%,transparent);border-radius:9px}
+.linkSearch{height:35px;padding:0 6px 0 10px;color:var(--muted)}
+.linkSearch input{color:var(--txt)}
+.linkSearch button{padding:3px}
+.linkSearch:focus-within,#linkTree:focus-visible{outline:1px solid var(--accent);outline-offset:-1px}
+.linkToggle{color:var(--muted);font-size:12px}
+#linkTree{height:clamp(125px,calc(85vh - 202px),310px);margin-top:10px;padding:5px;overflow:auto;overscroll-behavior:contain;scroll-padding-block:5px}
+#linkTree .line{cursor:pointer;touch-action:pan-y;min-height:34px;border-radius:7px}
+#linkTree .line:not(.sub){padding-left:4px;font-weight:500}
+#linkTree .line .num{display:inline}
+#linkTree [data-fold],#linkTree .noFold{display:grid;place-items:center;width:24px;height:26px;flex:none;border-radius:5px;color:var(--muted)}
+#linkTree [data-fold]:hover{background:#ffffff14;color:var(--txt)}
+#linkTree .sub{padding-left:47px}
+#linkTree .sub:before{left:17px}
+#linkTree .linkCheck{color:var(--accent);visibility:hidden}
+#linkTree .active .linkCheck{visibility:visible}
+.linkEmpty{padding:36px 6px;text-align:center}
+.linkTarget{font:12px var(--mono);text-align:left}
+
+/* 新建分文件 */
+.unitName{margin-bottom:15px}
+#dialog .unitKinds{margin:15px 0 0;padding:0;border:0;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.unitKinds legend{color:var(--muted);margin-bottom:7px;padding:0}
+#dialog .unitKinds label{margin:0;position:relative;cursor:pointer;color:var(--txt)}
+.unitKinds input{position:absolute;opacity:0;width:1px;height:1px}
+.unitKinds label>span{display:block;padding:11px 12px;border-radius:9px;border:1px solid color-mix(in srgb,var(--txt) 16%,transparent)}
+.unitKinds strong{display:flex;align-items:center;gap:7px;font-weight:600;font-size:14px}
+.unitKinds small{display:block;font-size:12px;color:var(--muted);margin-top:5px}
+.unitKinds label:hover>span{background:var(--over)}
+.unitKinds input:checked+span{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,transparent)}
+.unitKinds input:checked+span strong{color:var(--jump)}
+.unitKinds input:not(:checked)+span .sm{visibility:hidden}
+.unitKinds input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.manuscriptTitle{font-size:34px;font-weight:750;line-height:1.4;letter-spacing:-.4px;overflow-wrap:anywhere;margin-bottom:20px}
+.manuscriptTitle[data-a]{cursor:pointer;width:fit-content;max-width:100%}
+.manuscriptTitle[data-a]:hover{color:var(--jump)}
+@media(max-width:760px){.manuscriptTitle{font-size:27px}}
+
+/* Shared editing menu, using the current theme and manuscript mark palette. */
+#pop.contextEdit{z-index:12;width:min(262px,96vw);padding:6px;max-height:calc(100vh - 16px);overscroll-behavior:contain}
+#pop.contextEdit .editGroup{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+#pop.contextEdit .cols2{grid-template-columns:repeat(2,minmax(0,1fr))}
+#pop.contextEdit button{min-height:32px;padding:5px 10px;gap:8px;border-radius:6px}
+#pop.contextEdit .cols3 button{justify-content:center;gap:5px;padding-inline:3px}
+#pop.contextEdit button:hover{background:color-mix(in srgb,var(--accent) 15%,transparent)}
+#pop.contextEdit button:disabled{opacity:.35}
+#pop.contextEdit svg{width:15px;height:15px}
+#pop.contextEdit hr{margin:5px 4px;border-color:color-mix(in srgb,var(--txt) 13%,transparent)}
+#pop.contextEdit .headingBtn{font:600 14px var(--mono)}
+#pop.contextEdit .tone i{width:8px;height:8px}
+#pop.contextEdit [aria-pressed=true]{background:color-mix(in srgb,var(--swatch,var(--accent)) 16%,transparent);color:var(--swatch,var(--accent))}
+#pop.contextEdit .pinAction{color:var(--attention);font-weight:550}
+#pop.contextEdit .dangerAction{color:var(--danger)}
+#pop.contextEdit .jumpAction{color:var(--jump)}

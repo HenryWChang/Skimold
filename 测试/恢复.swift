@@ -6,7 +6,7 @@ import Darwin
     static func main() throws {
         let fm=FileManager.default
         let resources=URL(fileURLWithPath:fm.currentDirectoryPath).appendingPathComponent("源码")
-        let code=try ["reading","writing","model"].map{
+        let code=try ["reading","writing","table","book","blocks","model"].map{
             try String(contentsOf:resources.appendingPathComponent($0+".js"),encoding:.utf8)
         }.joined(separator:"\n")
         let context=JSContext()!

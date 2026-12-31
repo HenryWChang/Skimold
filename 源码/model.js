@@ -1,18 +1,23 @@
 'use strict';
 const Model=(()=>{
  const reading=typeof module!=='undefined'?require('./reading.js'):Reading;
+ const blocks=typeof module==='undefined'?Blocks:require('./blocks');
  const palette=['blue','mint','gold','violet','rose','gray'];
  const fence='<!-- 墨格目录 ';
  const key=(n,d)=>String(n).padStart(d,'0');
  const card=(tag='',text='',color='blue',pins=[])=>({tag,text,color,pins});
- const pinTypes=['强调','禁止','注意','建议'];
+ const pinTypes=blocks.pinTypes;
  const pin=(mark,text='')=>({mark,text});
  function pinLine(item){
    check(pinTypes.includes(item.mark)&&!/[\r\n]/.test(item.text)&&!item.text.includes(marker),'图钉需要一行文字，且不能包含贴纸边界。');
    const editor=typeof module!=='undefined'?require('./writing.js'):Writing;
-   return editor.write({h:0,runs:[item]});
+   return (item.at?'【表位 '+item.at.map(n=>n+1).join('/')+'】':'')+editor.write({h:0,runs:[item]});
  }
  function parsePin(raw){
+   const m=raw.match(/^【表位 ([1-9]\d*\/[1-9]\d*\/[1-9]\d*)】(.*)$/);
+   return m?{...parseBody(m[2]),at:m[1].split('/').map(n=>Number(n)-1)}:parseBody(raw)
+ }
+ function parseBody(raw){
    const bold=raw.match(/^\*\*(.+)\*\*$/);
    if(bold)return pin('强调',bold[1]);
    const m=raw.match(/^【(禁止|注意|建议)】(.+)$/);
@@ -21,34 +26,54 @@ const Model=(()=>{
  }
  const blank=name=>({name,intro:'# '+name+'\n\n## 全包提醒\n\n【必须】按目录顺序通读全部素材，按单元编号区分内容。\n',cats:[],nc:1,nu:1});
  function category(p,name,note=''){const c={id:'C'+key(p.nc++,2),name,note,units:[]};p.cats.push(c);return c}
- function unit(p,c,title,cards=[card()]){const u={id:'U'+key(p.nu++,3),title,cards};c.units.push(u);return u}
+ function addUnit(p,c,title,content){
+   check(p.cats.includes(c),'分文件必须放在类别文件夹内。');
+   const u={id:'U'+key(p.nu++,3),title,...content};
+   c.units.push(u);return u
+ }
+ const unit=(p,c,title,cards=[card()])=>addUnit(p,c,title,{kind:'board',cards});
+ const manuscript=(p,c,title,intro='')=>addUnit(p,c,title,{kind:'document',intro});
+ const isDocument=u=>u?.kind==='document';
  const path=(c,u)=>'素材/'+c.id+'/'+(u?u.id+'.md':'');
  const lookup=(p,id)=>p.cats.map(c=>({c,u:c.units.find(u=>u.id===id)})).find(o=>o.u||o.c.id===id)||{};
  function check(x,msg){if(!x)throw Error(msg)}
  const marker='<!-- 贴纸 ';
+ const docMarker='<!-- 文稿 -->\n';
+ function checkBody(text,id){
+   check(!text.includes(marker)&&!/^【单元(?:开始|结束)[^\n]*】\s*$/m.test(text)&&!text.includes('\r'),id+' 正文含保留的边界标记或回车符，请给示例标记加引用符 >。')
+ }
  function file(c,u){
    const k=c.id+'/'+u.id;
+   const wrap=body=>'【单元开始 '+k+'】\n# '+u.title+'\n\n'+body+'\n【单元结束 '+k+'】\n';
+   if(isDocument(u)){
+     check(typeof u.intro==='string'&&!('cards' in u),u.id+' 文稿结构不完整。');
+     checkBody(u.intro,u.id);blocks.validate(u.intro);
+     return wrap(docMarker+u.intro)
+   }
+   check(u.kind==='board'&&u.cards?.length&&!('intro' in u),u.id+' 板报需要至少一张贴纸。');
    const body=u.cards.map(a=>{
-     check(!a.text.includes(marker)&&!/^【单元(?:开始|结束)[^\n]*】\s*$/m.test(a.text)&&!a.text.includes('\r'),u.id+' 正文含保留的边界标记或回车符，请给示例标记加引用符 >。');
+     checkBody(a.text,u.id);
      check(!a.tag.includes(marker)&&!/[\r\n]/.test(a.tag),'标签不能包含换行或保留标记');
      // Count only saved rows. Never infer pins from Markdown in the original body.
+     blocks.validate(a.text,a);
      const pins=a.pins.filter(row=>row.text.trim()).map(pinLine);
      const count=pins.length?' 图钉='+pins.length:'';
      const tail=pins.length?'\n\n'+pins.join('\n'):'';
      return marker+a.color+count+' -->\n'+(a.tag?'## '+a.tag:'')+'\n'+a.text+tail
    }).join('\n\n');
-   return '【单元开始 '+k+'】\n# '+u.title+'\n\n'+body+'\n【单元结束 '+k+'】\n';
+   return wrap(body);
  }
  function toc(p){
    return fence+p.nc+' '+p.nu+' -->\n'+p.cats.map(c=>'## ['+c.id+'] '+c.name+'\n\n目录：`'+path(c)+'`\n\n顺序：'+(c.units.map(u=>'`'+u.id+'.md`').join(' → ')||'（空）')+'\n\n'+c.note).join('\n\n');
  }
  function pack(p){
    const out={};
+   blocks.validate(p.intro);
    check(!p.intro.includes(fence),'总览包含保留的目录标记。');
    for(const c of p.cats){
     check(c.name.trim()&&!/[\r\n]/.test(c.name)&&!c.name.includes(fence)&&!/^## \[C\d+\] /m.test(c.note)&&!c.note.includes(fence),c.id+' 名称或说明含保留格式。');
     for(const u of c.units){
-     check(u.title.trim()&&!/[\r\n]/.test(u.title)&&!u.title.includes(marker)&&u.cards.length,u.id+' 需要标题和至少一张贴纸。');
+     check(u.title.trim()&&!/[\r\n]/.test(u.title)&&!u.title.includes(marker),u.id+' 需要有效的分文件标题。');
      out[path(c,u)]=file(c,u);
     }
    }
@@ -86,6 +111,10 @@ const Model=(()=>{
        const content=text.slice(pre.length,-post.length),mid=content.indexOf('\n\n');
        check(mid>0,k+' 标题和正文之间需要空一行。');
        const title=content.slice(0,mid),body=content.slice(mid+2);
+       if(!legacy&&body.startsWith(docMarker)){
+         c.units.push({id:uid,title,kind:'document',intro:body.slice(docMarker.length)});
+         continue
+       }
        const cards=legacy?[card('',body)]:body.split('\n\n'+marker).map((chunk,j)=>{
           const match=(j?marker+chunk:chunk).match(/^<!-- 贴纸 (\w+)(?: 图钉=([1-9]\d*))? -->\n(?:## ([^\n]*))?\n([\s\S]*)$/);
           check(match&&palette.includes(match[1]),k+' 贴纸标记不完整。');
@@ -101,7 +130,7 @@ const Model=(()=>{
           }
           return card(match[3]||'',content,match[1],pins);
        });
-       c.units.push({id:uid,title,cards});
+       c.units.push({id:uid,title,kind:'board',cards});
      }
    }
    check(Object.keys(files).every(k=>used.has(k)),'包中有未列入总览的文件，请先核对。');
@@ -132,12 +161,15 @@ const Model=(()=>{
    if(from===to&&original===index)return null;
    const oldPath=a.u&&from!==to?path(a.c,a.u):null;
    const newPath=oldPath?path(b.c,a.u):null;
-   const rewrite=s=>!oldPath||!s.includes(oldPath)?s:s.replace(
+   const rewrite=s=>!oldPath||!s.includes(oldPath)?s:blocks.plain(s,v=>v.replace(
      /(\[[^\]\n]+\]\()(素材\/C\d+\/U\d+\.md)\)/g,
-     (raw,start,dest)=>dest===oldPath?start+newPath+')':raw);
+     (raw,start,dest)=>dest===oldPath?start+newPath+')':raw));
    if(oldPath){
      p.intro=rewrite(p.intro);
-     for(const c of p.cats)c.note=rewrite(c.note);
+     for(const c of p.cats){
+       c.note=rewrite(c.note);
+       for(const u of c.units)if(isDocument(u))u.intro=rewrite(u.intro)
+     }
    }
    to.splice(index,0,...from.splice(original,1));
    return {oldPath,newPath,rewrite,parent:a.u?b.c.id:null};
@@ -170,6 +202,6 @@ const Model=(()=>{
   c=category(p,'声音设计','以下均为尝试，尚未确定。');unit(p,c,'片头与过渡',[card('片头','先听见潮水，再让码头的轮廓慢慢显现。','mint')]);
   c=category(p,'制作备忘');unit(p,c,'录音清单',[card('设备','录音机、备用电池、防风罩。','blue')]);return p
  }
- return {validateImport,reorder,pack,forDisk,unpack,toc,file,blank,unit,category,lookup,path,card,demo,palette,pin,pinTypes};
+ return {validateImport,reorder,pack,forDisk,unpack,toc,file,blank,unit,manuscript,isDocument,category,lookup,path,card,demo,palette,pin,pinTypes};
 })();
 if(typeof module!=='undefined')module.exports=Model;

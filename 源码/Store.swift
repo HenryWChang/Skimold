@@ -112,7 +112,8 @@ struct PackageLibrary {
     }
 
     // Archive a freshly validated snapshot, never the live package or its siblings.
-    func export(_ files:Files,name:String,to zip:URL,current:URL?)throws {
+    static let readerFolder="Skimold"
+    func export(_ files:Files,name:String,to zip:URL,current:URL?,attachments:Files=[:])throws {
         try Self.validate(name)
         let parent=zip.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
         guard zip.pathExtension.lowercased()=="zip" else {throw Problem("请使用 .zip 扩展名。")}
@@ -126,6 +127,14 @@ struct PackageLibrary {
         let source=work.appendingPathComponent(name,isDirectory:true)
         var snapshot=Store()
         try snapshot.save(files,to:source,create:true)
+        if !attachments.isEmpty {
+            let dir=source.appendingPathComponent(Self.readerFolder,isDirectory:true)
+            try fm.createDirectory(at:dir,withIntermediateDirectories:false)
+            for (key,text) in attachments {
+                guard ["reader.cjs","reader.py","index.json"].contains(key) else{throw Problem("阅读附件名称无效。")}
+                try Data(text.utf8).write(to:dir.appendingPathComponent(key),options:.withoutOverwriting)
+            }
+        }
         let archive=work.appendingPathComponent(".archive.zip")
         let task=Process()
         task.executableURL=URL(fileURLWithPath:"/usr/bin/ditto")
@@ -134,12 +143,36 @@ struct PackageLibrary {
         try task.run()
         task.waitUntilExit()
         guard task.terminationStatus==0 else {throw Problem("压缩未完成，请检查可用磁盘空间。")}
+        if !attachments.isEmpty {try Self.markUTF8(archive)}
         try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:archive.path)
         // Copy across volumes first, then commit atomically, including confirmed replacements.
         let stage=parent.appendingPathComponent(".skimold-"+UUID().uuidString+".tmp")
         try fm.copyItem(at:archive,to:stage)
         defer {try? fm.removeItem(at:stage)}
         guard rename(stage.path,zip.path)==0 else{throw Problem("无法写入压缩包，请重新选择导出位置。")}
+    }
+
+    // ditto writes UTF-8 names without the ZIP encoding bit. Set it in both
+    // headers of this freshly generated ZIP32 before publishing the archive.
+    private static func markUTF8(_ url:URL)throws {
+        let invalid=Problem("无法确认导出文件名编码或 ZIP 超出容量。")
+        var data=try Data(contentsOf:url)
+        let end=data.count-22
+        func short(_ p:Int)->Int {Int(data[p]) | Int(data[p+1])<<8}
+        func long(_ p:Int)->Int {short(p) | short(p+2)<<16}
+        guard end>=0,data.count<=256*1024*1024,long(end)==0x06054b50 else{throw invalid}
+        var pos=long(end+16)
+        for _ in 0..<short(end+10) {
+            guard pos+46<=end,long(pos)==0x02014b50 else{throw invalid}
+            let local=long(pos+42),n=short(pos+28),start=pos+46
+            guard local+30<=pos,long(local)==0x04034b50,start+n<=end,
+                  String(data:data[start..<start+n],encoding:.utf8) != nil else{throw invalid}
+            data[pos+9] |= 0x08
+            data[local+7] |= 0x08
+            pos=start+n+short(pos+30)+short(pos+32)
+        }
+        guard pos==end else{throw invalid}
+        try data.write(to:url)
     }
 }
 

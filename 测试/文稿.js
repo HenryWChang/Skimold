@@ -1,0 +1,42 @@
+'use strict';
+const assert=require('node:assert/strict'),M=require('../源码/model'),B=require('../源码/book'),Blocks=require('../源码/blocks');
+const home='00-总览.md',p=M.blank('混合工作包'),a=M.category(p,'录音'),b=M.category(p,'手记');
+const verify=()=>{
+ const files=M.forDisk(p),read=M.unpack(p.name,files);
+ assert.deepEqual(read.p,p);
+ assert.deepEqual(M.forDisk(read.p),files);
+ assert(M.validateImport(p.name,files,p.cats.map(c=>c.id)));
+ assert.deepEqual(Object.keys(files).filter(k=>!k.includes('/')),[home]);
+ return files
+};
+assert.throws(()=>M.manuscript(p,null,'根目录'),/类别/);
+const board=M.unit(p,a,'同名');
+const before=verify(),path=M.path(a,board);
+const doc=M.manuscript(p,b,'同名');
+const plain=verify(),target=M.path(b,doc);
+assert(plain[home].includes('guide/v4 -->')&&plain[home].includes('文稿'));
+assert(!plain[target].includes('<!-- 贴纸')&&plain[target].includes('2 单元、1 张贴纸、0 枚图钉'));
+assert.throws(()=>M.unpack(p.name,{...plain,'01-分文件.md':plain[target]}));
+assert.throws(()=>M.unpack(p.name,{...plain,[target]:plain[target].replace('<!-- 文稿 -->','')}));
+assert.throws(()=>M.unpack(p.name,{...plain,[home]:before[home]}));
+assert.throws(()=>M.file(b,{...doc,cards:[M.card()]}));
+assert.throws(()=>M.file(b,{...doc,intro:'【单元结束 C02/U002】'}));
+const link='[录音]('+path+')';
+const table=B.withPins(Blocks.encode([{name:'列举',cols:[B.input('','示例')],rows:[[link]]}]),[
+ {at:[0,0,0],mark:'禁止',text:'仅此格'}]);
+doc.intro=['## 夜晚','',link,table,'结尾','',''].join('\n');
+p.intro+='[手记]('+target+')';
+const mixed=verify();
+assert(mixed[target].includes('2 单元、1 张贴纸、1 枚图钉。C02/U002 文稿第1个表格块表位 1/1/1'));
+M.reorder(p,board.id,b.id,'inside');
+assert(doc.intro.includes('[录音](素材/C02/U001.md)'));
+assert.equal(Blocks.pieces(doc.intro)[1],table);
+M.reorder(p,doc.id,a.id,'inside');
+assert(p.intro.includes('[手记](素材/C01/U002.md)'));
+verify();
+M.reorder(p,board.id,a.id,'inside');
+M.reorder(p,doc.id,b.id,'inside');
+assert.deepEqual(verify(),mixed);
+b.units.pop();p.nu--;p.intro=M.blank(p.name).intro;
+assert.deepEqual(verify(),before);
+console.log('PASS 文稿和板报混排、空文稿、根目录限制、双向跨类跳转、表格图钉、旧格式兼容与 ZIP 内容校验');
