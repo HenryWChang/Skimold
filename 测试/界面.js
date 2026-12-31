@@ -94,7 +94,7 @@
     ok(Writing.line(p.intro.split('\n')[0]).runs[1].mark===tone,'stored tone '+tone);
     click('fmt:'+tone);ok(init===p.intro,'toggle '+tone);
  }
- sheet.place([0,0],[0,4]);click('links');dialog.querySelector('select').value="素材/C01/U002.md";dialog.querySelector('button[type=submit]').click();
+ sheet.place([0,0],[0,4]);click('links');dialog.querySelector('[data-path="素材/C01/U002.md"]').click();dialog.querySelector('button[type=submit]').click();
  click('raw');ok($('.raw').textContent===Model.pack(p)['00-总览.md'],'exact original');
  click('preview');$('#readable [data-url]').click();ok(active==='U002','link');
  act('addCat');dialog.querySelector('input').value='第四类';dialog.querySelector('button[type=submit]').click();ok(active==='C04','category');

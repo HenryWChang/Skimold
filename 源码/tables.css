@@ -1,0 +1,168 @@
+/* Rich tables remain siblings of the text editor. Table controls never enter its selection model. */
+.paper:has(.tableMount) .prose.segment,.paper:has(.tableMount) #intro.prose{min-height:1.8em}
+.paper .segment:not([contenteditable]) [data-url]{cursor:pointer}
+.tableMount{--stroke:color-mix(in srgb,var(--txt) 14%,transparent);--tint:var(--tone,var(--accent));--glow:color-mix(in srgb,var(--tint) 9%,transparent);min-width:0;max-width:100%;font:13px/1.52 -apple-system,"PingFang SC",sans-serif;color:var(--txt);letter-spacing:0;user-select:none;-webkit-user-select:none}
+.paper .tableMount{margin:8px 0 15px;--tint:var(--accent)}
+.gridCaption{font-size:13px;gap:8px;padding-bottom:10px;min-height:34px}
+.gridCaption>svg{color:var(--tint);width:18px;height:18px}
+.gridCaption strong{font-size:15px;font-weight:600;min-width:0}
+.gridCaption .muted,.gridPages,.bookTabs{font-size:12px;white-space:nowrap}
+.gridCaption button,.gridPages button,.bookTabs button{font-size:12px;color:var(--muted);padding:3px 6px}
+.gridCaption button:hover,.bookTabs .selected,.anchorBtn:hover{background:var(--glow);color:var(--tint)}
+.gridCaption button svg{width:15px;height:15px}
+.gridCaption .dropGrid:hover{color:var(--danger)}
+.tableFrame{border:1px solid var(--stroke);border-radius:8px;overflow:auto}
+.tableFrame th,.tableFrame td{padding:0;border-bottom:1px solid var(--stroke);border-right:1px solid var(--stroke);text-align:center;vertical-align:middle;white-space:nowrap}
+.tableFrame th{font-size:13px;font-weight:600;color:color-mix(in srgb,var(--tint) 56%,var(--txt));background:var(--glow);padding:10px 13px;max-width:235px;overflow:hidden;text-overflow:ellipsis;cursor:default}
+.tableFrame tr>:last-child{border-right:0}.tableFrame tbody tr:last-child td{border-bottom:0}
+.tableFrame tbody tr:nth-child(even){background:color-mix(in srgb,var(--txt) 2.5%,transparent)}
+.tableFrame thead th:hover,.tableFrame tbody td:hover{background-image:linear-gradient(var(--glow),var(--glow))}
+.tableFrame td{position:relative}
+.tableFrame td.picked{box-shadow:inset 0 0 0 1.5px var(--tint);background:var(--glow)}
+.gridCell,.gridStatic{min-width:100px;width:100%;display:block;padding:10px 13px;overflow:hidden;text-overflow:ellipsis;max-width:330px}
+.tableFrame .gridStatic{max-height:105px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.tableFrame td.marked{background:color-mix(in srgb,var(--swatch) 11%,transparent)}
+.tableFrame td.marked :is(.gridCell,.gridStatic){padding-inline:20px}
+.tableFrame td .onCell{position:absolute;right:2px;top:2px;padding:2px;min-height:20px;color:var(--swatch)}
+.onCell svg{width:14px;height:14px;fill:color-mix(in srgb,var(--swatch) 18%,transparent)}
+.gridPages{justify-content:center;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:5px}
+.gridPages button{font-size:21px;line-height:1;padding:1px 8px}
+.bookTabs{overflow:auto;padding-bottom:6px}
+.tableNote{grid-column:span 2;max-width:100%;container-type:inline-size}
+.tableNote .gridCaption strong,.tableNote .gridCaption>svg{display:none}
+.tableNote .tableFrame table{font-size:13px}
+.tableNote .gridCell,.tableNote .gridStatic,.tableNote .tableFrame th{padding:7px 9px}
+.tableNote .anchorTag{color:var(--swatch);font:11px var(--mono);padding:2px 4px;min-height:25px}
+.newPair{display:flex;align-items:center;justify-content:center;flex-direction:row;color:var(--muted);min-height:160px}
+.newPair button{flex-direction:column;gap:8px;padding:16px}
+.sizes label{flex:1}
+#dialog .gridPaste{height:110px;resize:vertical;white-space:pre}
+#dialog:has(.gridPaste){width:min(510px,90vw)}
+#dialog .sizes{margin-top:0}
+.grid{container-type:inline-size}
+/* Use rem for container breakpoints so they track WKWebView page zoom. */
+@container (max-width:38.75rem){.tableNote{grid-column:1/-1}}
+@container (max-width:21.25rem){
+ .tableNote .pinRow{display:grid;grid-template-columns:auto 1fr auto;gap:3px 6px}
+ .tableNote .pinLabel{justify-self:start}
+ .tableNote .pinRemove{grid-column:3;grid-row:1}
+ .tableNote .pinText{grid-column:1/-1;grid-row:2}
+}
+@media(max-width:1020px){.tableNote{grid-column:1/-1}}
+@media(max-width:1250px){.richTools .sep{margin-inline:2px}.richTools button{padding-inline:5px}}
+@media(min-width:1021px){
+ .grid:has(.tableNote){--track:280px}
+}
+.tableNote .gridCaption .anchorBtn{color:var(--tone)}
+.tableNote .pinRow{align-items:flex-start}
+.tableNote .pinRow .anchorTag{white-space:nowrap}
+/* Fixed column widths are held by the colgroup, independent of cell text. */
+.tableFrame{scroll-padding-left:0;max-width:100%;overscroll-behavior-x:contain}
+.tableFrame table{border-spacing:0;table-layout:fixed;font-size:14px;font-variant-numeric:tabular-nums}
+.tableFrame .gridCell,.tableFrame .gridStatic,.tableNote .tableFrame .gridCell,.tableNote .tableFrame .gridStatic{width:100%;min-width:0;max-width:none;box-sizing:border-box}
+.tableFrame .gridStatic{cursor:default;outline:0}
+.rangeGrid [data-point],.rangeGrid [data-point] :is(.gridCell,.gridHead,.gridStatic){cursor:crosshair}
+.rangeGrid [data-point] .overGlyph{cursor:text}
+.tableFrame textarea.gridCell,.note .tableFrame textarea.gridCell{white-space:pre-wrap;min-height:42px;max-height:110px;overflow:auto;font:inherit;line-height:1.45;letter-spacing:normal;color:inherit}
+.tableFrame td.isRange{background:color-mix(in srgb,var(--tint) 14%,transparent)}
+.tableFrame th[data-field]{position:relative;padding:0;max-width:none}
+.tableFrame thead tr:last-child th{border-bottom-color:color-mix(in srgb,var(--tint) 35%,transparent)}
+.gridCell,.gridStatic,.gridHead{text-align:center}
+.gridHead{padding:9px 12px;display:block}
+.tableNote .gridHead{padding:7px 11px}
+.fnLabel{position:absolute;top:50%;transform:translateY(-50%);left:5px;font-size:11px;pointer-events:none}
+.gridHead{width:100%;min-width:0;font:inherit;text-overflow:ellipsis}
+.gridHead:focus{color:var(--txt);text-overflow:clip}
+.tableFrame th[data-field]:focus-within{box-shadow:inset 0 0 0 1.5px var(--tint)}
+.resizer{position:absolute;right:0;top:0;height:100%;width:10px;cursor:col-resize;touch-action:none;z-index:1}
+.resizer:after{content:"";position:absolute;right:0;top:0;width:1px;height:100%;background:transparent}
+.resizer:hover:after,.resizer.dragging:after{background:var(--tint);width:2px}
+.gridOps,.gridOps>div{display:inline-flex;align-items:center;gap:2px}
+.gridOps>div{border:1px solid var(--stroke);border-radius:6px;gap:0;margin-left:5px}
+.gridOps>div button{color:var(--txt);padding:1px 6px;min-height:22px}
+.gridOps>div button+button{border-left:1px solid var(--stroke);border-radius:0 5px 5px 0;font-size:14px;color:var(--muted)}
+.gridOps>div button+button:hover{color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.gridOps>button{font-size:16px;min-height:21px;line-height:1;padding:2px 4px}
+.gridOps>button:disabled{opacity:.3}
+.gridCaption{flex-wrap:wrap;row-gap:5px;column-gap:5px}
+.gridCaption strong{max-width:45%}
+.tableMount{container-type:inline-size}
+@container(max-width:33.75rem){.gridOps>div{margin-left:2px}.gridCaption strong{max-width:110px}}
+
+.gridName{width:clamp(90px,18cqw,200px);font-size:15px;font-weight:600;border-radius:4px;padding:2px 4px;text-overflow:ellipsis}
+.gridName:hover,.gridName:focus{background:var(--glow)}
+
+/* The card and the grid share one toolbar on wide notes. */
+.tableNote .notehead [data-a^="focus:"]{display:none}
+.tableNote .tableFrame{border-radius:6px}
+.tableNote .gridCaption{padding-bottom:8px;gap:5px}
+.tableNote .gridCaption>.grow{display:none}
+.tableNote .gridCaption .anchorBtn{margin-left:auto}
+@container (min-width:47.5rem){
+ .tableNote .notehead{position:absolute;inset:0 var(--note-pad) auto;z-index:2;pointer-events:none}
+ .tableNote .notehead>:not(.grow){pointer-events:auto}
+ .tableNote .notehead .tag{max-width:170px}
+ .tableNote .gridCaption{min-height:var(--note-head);padding:0 66px 0 202px;gap:4px}
+ .tableNote .gridCaption>.grow{display:block}
+}
+.grid:not(.fitted)>.tableNote.wideGrid{grid-column:1/-1}
+.tableNote .notehead .pinAdd{display:none}
+.tableNote .tableFrame td.marked :is(.gridCell,.gridStatic){padding-inline:20px}
+.tableFrame th[data-field]:not(:has(.gridHead)){padding:9px 12px}
+.overviewPins{display:grid;gap:4px;margin-top:8px}
+.overviewPins>div{display:flex;align-items:baseline;gap:5px;padding:4px 7px;border-radius:6px;
+ background:color-mix(in srgb,var(--swatch) 7%,transparent);color:var(--swatch)}
+.overviewPins .anchorTag{font:11px var(--mono);padding:2px 5px}
+.overviewPins .pinBody{display:flex;align-items:baseline;flex:1;min-width:0;gap:9px;justify-content:flex-start;padding:3px 5px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.overviewPins b{white-space:nowrap;font-weight:600;font-size:12px}
+.overviewPins svg{height:14px;width:14px;margin-right:4px;vertical-align:-2px}
+.overviewPins button:hover{background:color-mix(in srgb,var(--swatch) 11%,transparent);color:inherit}
+.paper .anchorBtn:not(:disabled){color:var(--tint)}
+
+/* A field row can be part of the header or the unhighlighted first rows. */
+.tableFrame td[data-field]{padding:0}
+.tableFrame td[data-field]:focus-within,.tableFrame thead td.picked{box-shadow:inset 0 0 0 1.5px var(--tint)}
+.tableFrame thead td{background:var(--glow);font-size:13px;font-weight:600;color:color-mix(in srgb,var(--tint) 56%,var(--txt))}
+.tableFrame thead td:hover{background-image:linear-gradient(var(--glow),var(--glow))}
+.tableFrame thead tr:last-child td{border-bottom-color:color-mix(in srgb,var(--tint) 35%,transparent)}
+.tableFrame thead td.marked{color:inherit}
+.tableFrame td[data-field]:not(:has(input)){padding:9px 12px;overflow:hidden;text-overflow:ellipsis}
+.gridCaption .headCount{display:flex;align-items:center;flex:none;gap:1px;border:1px solid var(--stroke);border-radius:6px;color:var(--muted);font-size:12px}
+.gridCaption .headCount button{min-height:22px;padding:1px 4px;color:var(--txt)}
+.headCount label{white-space:nowrap}
+.headCount input{width:1.5em;text-align:center;color:var(--txt);font-variant-numeric:tabular-nums;border-radius:3px}
+.headCount input:not([size="1"]){width:3.6em}
+.headCount input:focus{box-shadow:inset 0 0 0 1px var(--tint)}
+/* Rectangular selection and worksheet tabs */
+.tableFrame [hidden]{display:none!important}
+.tableFrame .merged{background-color:color-mix(in srgb,var(--tint) 6%,transparent)}
+.tableFrame .containsPin{border-left:3px solid var(--attention)}
+.tableFrame tr .dragRange{background:color-mix(in srgb,var(--tint) 18%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tint) 55%,transparent)}
+.gridOps>button:is([data-op="merge"],[data-op="sheet+"]){font-size:12px;padding:4px 5px}
+.gridOps>button[data-op="merge"]:enabled{color:var(--tint);background:var(--glow)}
+.bookTabs .gridName{min-width:66px;max-width:145px;width:auto;field-sizing:content;font:inherit;font-size:12px;color:var(--tint);padding:3px 7px}
+.bookTabs .gridName:focus{outline:1px solid var(--tint);outline-offset:-1px}
+.bookTabs .gridName:not(:focus){text-align:center}
+/* Keep the row/column controls together. Narrow cards give them a full row. */
+@container (max-width:51.25rem){
+ .gridCaption .muted,.gridCaption .anchorBtn span{display:none}
+}
+@container (min-width:47.5rem) and (max-width:60rem){
+ .tableNote .gridCaption .muted{display:none}
+}
+@container (max-width:31.5rem){
+ .gridCaption .gridOps{order:2;flex:1 0 100%;min-width:0;justify-content:space-between;flex-wrap:wrap}
+ .gridOps>div button{padding-inline:3px}
+ .gridOps>div{margin-left:1px}
+}
+@container (max-width:23rem){
+ .paper .gridCaption:has(.gridOps){display:grid;grid-template-columns:auto 1fr auto auto auto}
+ .paper .gridCaption:has(.gridOps)>.grow{display:none}
+ .paper .gridCaption .gridName{grid-column:2/-1;width:100%;min-width:0}
+ .paper .gridCaption .headCount{grid-column:1/3;justify-self:start}
+ .paper .gridCaption .gridOps{grid-column:1/-1}
+}
+@container (max-width:18.75rem){
+ .gridCaption .gridOps{gap:1px}
+ .gridOps>div button,.gridOps>button,.gridOps>button:is([data-op="merge"],[data-op="sheet+"]){padding-inline:2px}
+}

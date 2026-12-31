@@ -2,7 +2,8 @@
 set -eu
 cd "${0:A:h:h}"
 mkdir -p .build/QA.app/Contents/{Resources,MacOS}
-cp 源码/{index.html,ui.js,session.js,autosave.js,workspace.js,reading.js,model.js,writing.js,style.css} .build/QA.app/Contents/Resources/
+cp 源码/{index.html,board.js,table.js,book.js,blocks.js,grid-edit.js,tables-ui.js,studio.js,tables.css,ui.js,session.js,autosave.js,workspace.js,reading.js,model.js,writing.js,style.css} .build/QA.app/Contents/Resources/
+cp -R 源码/交付 .build/QA.app/Contents/Resources/
 sed 's/local.skimold.editor/local.skimold.test/' 源码/Info.plist > .build/QA.app/Contents/Info.plist
 sed '/var allowClose=false/r 测试/界面.swift.txt
 /func applicationDidFinishLaunching/a\
@@ -24,6 +25,9 @@ sed -i '' '/let panel=NSOpenPanel()/,/return panel.runModal()/c\
 ' .build/main.swift
 swiftc -module-cache-path .build/cache 源码/Store.swift 源码/Import.swift 源码/Recovery.swift .build/main.swift -o .build/QA.app/Contents/MacOS/Skimold
 codesign -s - -f .build/QA.app
+if [[ "${1:-}" == "--layout-ui" ]]; then exec .build/QA.app/Contents/MacOS/Skimold --layout-ui; fi
+.build/QA.app/Contents/MacOS/Skimold --tables-ui
+if [[ "${1:-}" == "--tables-only" ]]; then exit 0; fi
 session=$(uuidgen)
 for stage in write read focus overview missing; do
   SKIMOLD_TEST_SESSION="$session" .build/QA.app/Contents/MacOS/Skimold "--resume-$stage"

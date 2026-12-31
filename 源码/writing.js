@@ -73,7 +73,9 @@ const Writing=(()=>{
  function write(l){return (l.h?'#'.repeat(l.h)+' ':'')+(l.raw??encode(l.runs))}
  function body(l){
    return l.runs.map(r=>{
-     const attrs=(r.mark?' data-mark="'+r.mark+'" title="'+r.mark+'"':'')+(r.url?' data-url="'+esc(r.url)+'"':'');
+     let attrs=r.mark?' data-mark="'+r.mark+'"':'';
+     if(r.url)attrs+=' data-url="'+esc(r.url)+'"';
+     else if(r.mark)attrs+=' title="'+r.mark+'"';
      return attrs?'<span'+attrs+'>'+esc(r.text)+'</span>':esc(r.text)
    }).join('')||'<br>';
  }
@@ -135,6 +137,10 @@ const Writing=(()=>{
    function selected(){
      const [[i,s],[j,e]]=range;
      return lines.slice(i,j+1).flatMap((l,k)=>slice(l.runs,k===0?s:0,k+i===j?e:Infinity)).filter(r=>r.text)
+   }
+   function selectedLink(){
+     const runs=selected(),url=runs[0]?.url;
+     return url&&runs.every(r=>r.url===url)?url:''
    }
    function indicate(){
      const [i,n]=range[0];if(!lines[i])return;
@@ -277,7 +283,15 @@ const Writing=(()=>{
        if(el.dataset.url===oldPath)el.dataset.url=newPath;
      }
    }
-   return {remapLinks,format,place,readRange,indicate,undo,inside,source,root};
+   function splitHere(){
+     const [[i,off]]=readRange(),l=lines[i];
+     if(!l)return [source(),''];
+     if(off>=text(l).length)return [lines.slice(0,i+1).map(write).join('\n'),lines.slice(i+1).map(write).join('\n')];
+     if(!off)return [lines.slice(0,i).map(write).join('\n'),lines.slice(i).map(write).join('\n')];
+     return [[...lines.slice(0,i),{h:l.h,runs:slice(l.runs,0,off)}].map(write).join('\n'),
+       [{h:0,runs:slice(l.runs,off)},...lines.slice(i+1)].map(write).join('\n')];
+   }
+   return {splitHere,remapLinks,format,place,readRange,indicate,undo,inside,selectedLink,source,root};
  }
  return {line,write,render,tones,mount,text};
 })();

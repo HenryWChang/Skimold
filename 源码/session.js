@@ -12,7 +12,7 @@ const Session=(()=>{
  document.addEventListener('focusin',track);
  function selection(){
    if(mode!=='edit')return;
-   if(sheet)return {kind:'intro',range:sheet.readRange()};
+   if(sheet)return {kind:'intro',part:sheet.part,range:sheet.readRange()};
    const f=lastField;
    if(!f?.isConnected)return;
    const kind=['catnote','tag','noteText','pinText','longtext'].find(k=>f.classList.contains(k));
@@ -21,7 +21,7 @@ const Session=(()=>{
    pos.card=Number(f.closest('.note')?.dataset.idx??f.dataset.card);
    if(kind==='pinText'){
      // Empty pin rows are not serialized to Markdown.
-     const pins=cur().u?.cards[pos.card]?.pins||[],j=Number(f.closest('.pinRow').dataset.pin);
+     const pins=cur().u?.cards?.[pos.card]?.pins||[],j=Number(f.closest('.pinRow').dataset.pin);
      if(!pins[j]?.text.trim())return;
      pos.pin=pins.slice(0,j).filter(x=>x.text.trim()).length;
    }
@@ -63,7 +63,7 @@ const Session=(()=>{
    if(!tabs.length)tabs.push('home');
    active=tabs.includes(view.active)?view.active:tabs[0];
    if(view.mode==='preview'&&(active==='home'||cur().u))mode='preview';
-   if(view.mode==='raw'&&active==='home')mode='raw';
+   if(view.mode==='raw'&&(active==='home'||Model.isDocument(cur().u)))mode='raw';
    folded=new Set(list(view.folded).filter(id=>categories.has(id)));
    $('#workspace').classList.toggle('fold',view.hidden===true);
  }
@@ -76,6 +76,7 @@ const Session=(()=>{
    }
    if(mode==='edit'&&mark){
      if(sheet&&mark.kind==='intro'){
+       sheet=Grids.writer(mark.part)||sheet;
        const points=list(mark.range);
        if(points.length===2&&points.every(pt=>Array.isArray(pt)&&pt.length===2&&pt.every(index))){
          const clamp=([row,col])=>{
@@ -87,7 +88,7 @@ const Session=(()=>{
      }else if(index(mark.start)&&index(mark.end)){
        let f;
        if(mark.kind==='catnote')f=$('.catnote');
-       else if(index(mark.card)&&cur().u?.cards[mark.card]){
+       else if(index(mark.card)&&cur().u?.cards?.[mark.card]){
          const card=$('.note[data-idx="'+mark.card+'"]');
          if(mark.kind==='longtext'&&view){act('focus:'+mark.card);f=$('.longtext')}
          if(mark.kind==='tag'||mark.kind==='noteText')f=card?.querySelector('.'+mark.kind);

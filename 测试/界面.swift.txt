@@ -163,6 +163,72 @@
     }
     func webView(_ view:WKWebView,didFinish nav: WKNavigation!){
         try! FileManager.default.createDirectory(at:sandbox,withIntermediateDirectories:true)
+        if CommandLine.arguments.contains("--layout-ui"){
+            let code=try! String(contentsOfFile:"测试/贴纸布局.js",encoding:.utf8)
+            let cases:[(Int,Int,String,String)]=[
+                (1320,100,"code","U001"),(1000,100,"gravity","U001"),(830,160,"codex","U001"),
+                (960,125,"code","home"),(1320,70,"gravity","U005"),(1170,100,"codex","U001"),
+                (830,160,"gravity","home"),(830,160,"gravity","U001"),(1100,120,"code","U002"),
+                (1060,80,"codex","U005"),(1160,140,"code","U001"),
+                (1320,100,"codex","U001"),(1320,70,"gravity","U001"),(1100,120,"code","U001")
+            ]
+            var passed=true
+            func step(_ n:Int, retry:Bool=false){
+                if n==cases.count {
+                    try? FileManager.default.removeItem(at:self.sandbox)
+                    exit(passed ? 0:1)
+                }
+                let (width,percent,theme,page)=cases[n]
+                if n==5 || n==7 {
+                    NSApp.activate(ignoringOtherApps:true)
+                    self.window.makeKeyAndOrderFront(nil)
+                    self.window.makeFirstResponder(self.web)
+                }
+                self.window.setContentSize(NSSize(width:width,height:800))
+                self.web.pageZoom=CGFloat(percent)/100
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.18){
+                    self.web.callAsyncJavaScript(code,arguments:["skin":theme,"target":page,"testNo":n],in:nil,in:.page){ result in
+                        switch result{
+                        case .success(let value):
+                            if !retry && (value as? String)=="FAIL inactive layout window" {
+                                DispatchQueue.main.asyncAfter(deadline:.now()+0.3){step(n,retry:true)}
+                                return
+                            }
+                            print(theme,percent,value)
+                            if (value as? String)?.contains("FAIL")==true {passed=false}
+                        case .failure(let err):print(err);exit(1)
+                        }
+                        self.snap("layout-\(n)"){step(n+1)}
+                    }
+                }
+            }
+            step(0);return
+        }
+        if CommandLine.arguments.contains("--tables-ui"){
+            let script=try! String(contentsOfFile:"测试/表格界面.js",encoding:.utf8)
+            NSApp.activate(ignoringOtherApps:true)
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(web)
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.6){
+              self.web.callAsyncJavaScript(script,arguments:[:],in:nil,in:.page){ result in
+                if case .failure(let e)=result{print("TABLE FAIL",e);exit(1)}
+                print(try! result.get())
+                do{
+                    let archive=try PackageArchive.read(self.sandbox.appendingPathComponent("导出.zip"))
+                    try archive.validate(resources:Bundle.main.resourceURL!)
+                    print("PASS 原生 ZIP 回读")
+                }catch{print(error);exit(1)}
+                self.testHeaderClicks {
+                    self.snap("table-home"){
+                        self.testHover { self.snapPickers {
+                            self.snap("table-unit"){try? FileManager.default.removeItem(at:self.sandbox);exit(0)}
+                        }}
+                    }
+                }
+              }
+            }
+            return
+        }
         if CommandLine.arguments.contains("--recovery-ui"){recoveryUI();return}
         if let phase=CommandLine.arguments.first(where:{$0.hasPrefix("--resume-")}){
             testResume(phase);return
@@ -191,7 +257,14 @@
                       unpack.executableURL=URL(fileURLWithPath:"/usr/bin/ditto")
                       unpack.arguments=["-x","-k",self.sandbox.appendingPathComponent("导出.zip").path,dest.path]
                       try! unpack.run();unpack.waitUntilExit()
-                      let archive=try! Store().scan(dest.appendingPathComponent("测试工作包"))
+                      let delivered=dest.appendingPathComponent("测试工作包")
+                      for key in ["reader.py","reader.cjs","index.json"]{
+                        precondition(FileManager.default.fileExists(atPath:delivered.appendingPathComponent("Skimold/"+key).path))
+                      }
+                      let archive=try! PackageArchive.read(self.sandbox.appendingPathComponent("导出.zip")).files
+                      let exportedHome=try! String(contentsOf:delivered.appendingPathComponent(Store.overview),encoding:.utf8)
+                      precondition(exportedHome.hasPrefix("<!-- Skimold:delivery/v1 -->") && exportedHome.hasSuffix(archive[Store.overview]!))
+                      precondition(archive.keys.allSatisfy(Store().valid))
                       precondition(archive["素材/C02/U001.md"]==nil && archive["素材/C01/U001.md"]!.contains("【单元开始 C01/U001】"))
                       precondition(archive["00-总览.md"]!.contains("](素材/C01/U001.md)") && intro.contains("](素材/C01/U001.md)"))
                       let left=try! FileManager.default.contentsOfDirectory(atPath:self.sandbox.appendingPathComponent("Skimold/Recovery").path)
@@ -204,6 +277,152 @@
                 } }
             }
         }}}
+    }
+    func testRange(_ expanded:Bool,_ done:@escaping ()->Void){
+        let scope=expanded ? "$('#tableStudio').shadowRoot" : "document"
+        let button=expanded ? "#merge" : "[data-op=merge]"
+        let pos="(()=>{const grid=\(scope);window.testTrace=[];for(const t of ['pointerdown','mousedown','pointerup','focusin','pointercancel','click','contextmenu','mouseup'])grid.addEventListener(t,e=>testTrace.push([t,e.button,e.target.tagName,grid.querySelectorAll('.dragRange').length]),true);return ['0,0','1,1'].flatMap(k=>{const r=grid.querySelector('[data-point=\"'+k+'\"]').getBoundingClientRect();return [r.left+5,r.top+r.height/2]})})()"
+        web.evaluateJavaScript(pos){result,error in
+            guard let xy=result as? [Double] else {print(error as Any);exit(1)}
+            func step(_ i:Int) {
+                if i==5 {
+                    let js="(()=>{const g=\(scope),b=g.querySelector('\(button)'),n=g.querySelectorAll('.dragRange').length;if(n!==4||b.disabled)return 'drag '+n+' '+JSON.stringify(testTrace.slice(-15));if(pop.hidden||!pop.querySelector('[data-edit=pin]'))return 'no cell menu';pop.querySelector('[data-edit=merge]').click();const td=g.querySelector('.merged');if(td?.colSpan!==2||td.rowSpan!==2)return 'merge failed';g.querySelector('\(button)').click();return g.querySelector('.merged')?'split failed':'ok'})()"
+                    self.web.evaluateJavaScript(js){v,error in
+                        guard v as? String == "ok" else{print("FAIL native drag",expanded,v as Any,error as Any);exit(1)}
+                        print("PASS 空白处鼠标拖动、右键保留选区、合并与拆分",expanded ? "展开":"内嵌");done()
+                    }
+                    return
+                }
+                let j=i==0 ? 0:2
+                let p=self.web.convert(NSPoint(x:xy[j]*self.web.pageZoom,y:xy[j+1]*self.web.pageZoom),to:nil)
+                let kind=[NSEvent.EventType.leftMouseDown,.leftMouseDragged,.leftMouseUp,.rightMouseDown,.rightMouseUp][i]
+                let e=NSEvent.mouseEvent(with:kind,location:p,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:self.window.windowNumber,context:nil,eventNumber:i,clickCount:1,pressure:i==2 || i==4 ? 0:1)!
+                let target=self.web.hitTest(self.web.convert(p,from:nil)) ?? self.web!
+                switch kind {
+                case .leftMouseDown: target.mouseDown(with:e)
+                case .leftMouseDragged: target.mouseDragged(with:e)
+                case .leftMouseUp: target.mouseUp(with:e)
+                case .rightMouseDown: target.rightMouseDown(with:e)
+                default: target.rightMouseUp(with:e)
+                }
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.12){step(i+1)}
+            }
+            step(0)
+        }
+    }
+    func testHeaderClicks(_ done:@escaping ()->Void){
+        func check(_ expanded:Bool,_ n:Int,_ then:@escaping ()->Void){
+            if n==6 {self.testRange(expanded,then);return}
+            let scope=expanded ? "$('#tableStudio').shadowRoot" : "document"
+            let field=["[data-group] .gridHead","[data-field='0']:not([data-group]) input","tbody tr td input,tbody tr td textarea"][n/2]
+            let input="\(scope).querySelector(\"\(field)\")"
+            let js="(()=>{const f=\(input);f.scrollIntoView({block:'nearest'});const b=f.getBoundingClientRect();return [b.left+\(n%2==0 ? "b.width/2" : "4"),b.top+b.height/2]})()"
+            web.evaluateJavaScript(js){result,error in
+                guard let xy=result as? [Double] else {print(error as Any);exit(1)}
+                let point=self.web.convert(NSPoint(x:xy[0]*self.web.pageZoom,y:xy[1]*self.web.pageZoom),to:nil)
+                let target=self.web.hitTest(self.web.convert(point,from:nil)) ?? self.web!
+                for kind in [NSEvent.EventType.leftMouseDown,.leftMouseUp] {
+                    let event=NSEvent.mouseEvent(with:kind,location:point,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:self.window.windowNumber,context:nil,eventNumber:n,clickCount:1,pressure:kind == .leftMouseUp ? 0:1)!
+                    if kind == .leftMouseDown {target.mouseDown(with:event)} else {target.mouseUp(with:event)}
+                }
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.1){
+                    self.web.evaluateJavaScript("(()=>{const f=\(input);return [f.selectionStart,f.selectionEnd,f.value.length]})()"){result,error in
+                        guard let v=result as? [Int],n%2==0 ? v[0]==v[1] && v[0]>0 && v[0]<v[2] : v[0]==0 && v[1]==v[2] else {print("FAIL pointer",expanded,n,result as Any,error as Any);exit(1)}
+                        check(expanded,n+1,then)
+                    }
+                }
+            }
+        }
+        web.evaluateJavaScript("Grids.sample();go('U005')"){_,_ in
+            self.snap("header-inline"){
+                check(false,0){
+                    self.web.evaluateJavaScript("$('.studioBtn').click()"){_,_ in
+                        self.snap("header-expanded"){
+                            check(true,0){
+                                print("PASS 分组、列名、正文，收起及展开时的文字落点与空白全选")
+                                self.web.evaluateJavaScript("$('#tableStudio').shadowRoot.querySelector('#done').click();Grids.sample()"){_,_ in done()}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    func snapPickers(_ done:@escaping ()->Void){
+        web.evaluateJavaScript("act('addUnit')"){_,_ in
+            self.snap("unit-types"){
+                self.web.evaluateJavaScript("$('.categoryPicker button').click()"){_,_ in
+                    self.snapCategory(done)
+                }
+            }
+        }
+    }
+    func snapCategory(_ done:@escaping ()->Void){
+        self.snap("category-picker"){
+            self.web.evaluateJavaScript("dismiss();$('.overviewPins .pinBody').click()"){_,_ in
+                self.snap("pin-picker"){
+                    self.web.evaluateJavaScript("dismiss();sheet.place([2,1],[2,6]);act('links')"){_,_ in
+                        self.snap("link-picker"){
+                            self.web.evaluateJavaScript("dismiss();go('U006')"){_,_ in
+                                self.snap("manuscript"){
+                                    self.web.evaluateJavaScript("go('U001')"){_,_ in done()}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    func testHover(_ done:@escaping ()->Void, attempts:Int=0){
+        // AppKit may discard mouse moves outside the active window. Position
+        // only the test window, without moving the system pointer.
+        let mouse=NSEvent.mouseLocation
+        if !window.frame.contains(mouse) || !window.isKeyWindow {
+            guard attempts<10 else {print("FAIL inactive hover window");exit(1)}
+            if let screen=NSScreen.screens.first(where:{$0.frame.contains(mouse)}){
+                let frame=NSRect(x:mouse.x-window.frame.width/2,y:mouse.y-window.frame.height/2,width:window.frame.width,height:window.frame.height)
+                window.setFrameOrigin(window.constrainFrameRect(frame,to:screen).origin)
+            }
+            NSApp.activate(ignoringOtherApps:true)
+            window.makeKeyAndOrderFront(nil)
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.25){self.testHover(done,attempts:attempts+1)}
+            return
+        }
+        func hover(_ selector:String,_ assertion:String,_ then:@escaping ()->Void){
+            let js="(()=>{const r=document.querySelector('\(selector)').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()"
+            web.evaluateJavaScript(js){ result,error in
+                guard let xy=result as? [Double] else {print(error as Any);exit(1)}
+                let point=self.web.convert(NSPoint(x:xy[0]*self.web.pageZoom,y:xy[1]*self.web.pageZoom),to:nil)
+                let event=NSEvent.mouseEvent(with:.mouseMoved,location:point,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:self.window.windowNumber,context:nil,eventNumber:1,clickCount:0,pressure:0)!
+                let target=self.web.hitTest(self.web.convert(point,from:nil)) ?? self.web!
+                self.window.acceptsMouseMovedEvents=true
+                self.window.makeKeyAndOrderFront(nil)
+                target.mouseEntered(with:NSEvent.enterExitEvent(with:.mouseEntered, location:point, modifierFlags:[], timestamp:ProcessInfo.processInfo.systemUptime, windowNumber:self.window.windowNumber, context:nil, eventNumber:0, trackingNumber:0, userData:nil)!)
+                self.window.sendEvent(event)
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.38){
+                    self.web.evaluateJavaScript(assertion){value,error in
+                        guard value as? Bool == true else {
+                            // A window activation or a pending drag-end event can interrupt hover.
+                            if error==nil && attempts<3 {
+                                DispatchQueue.main.asyncAfter(deadline:.now()+0.35){self.testHover(done,attempts:attempts+1)}
+                                return
+                            }
+                            print("FAIL hover",selector,error as Any);exit(1)
+                        }
+                        then()
+                    }
+                }
+            }
+        }
+        hover(".prose [data-url]","!$('#linkHint').hidden && $('#linkHint').textContent.includes('U001.md')"){
+            self.snap("link-hint"){
+                hover(".tableFrame tbody td","$('#linkHint').hidden && getComputedStyle($('.tableFrame tbody td')).backgroundImage!=='none' && getComputedStyle($('.tableFrame tbody td + td')).backgroundImage==='none'"){
+                    print("PASS 链接气泡与单格悬停")
+                    self.snap("cell-hover",done)
+                }
+            }
+        }
     }
     func snap(_ name:String,_ then:@escaping ()->Void){
         let config=WKSnapshotConfiguration()
