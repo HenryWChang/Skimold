@@ -39,10 +39,10 @@ struct Store {
     func identical(_ a:Files, _ b:Files)->Bool {
         a.count==b.count && a.allSatisfy{ k,v in b[k]?.utf8.elementsEqual(v.utf8) == true }
     }
-    mutating func save(_ files:Files,to url:URL,create:Bool)throws {
+    mutating func save(_ files:Files,to url:URL,create:Bool,keepOriginalAt backup:URL?=nil)throws {
         guard let index=files[Self.overview],files.keys.allSatisfy(valid) else {throw Problem("无法保存：文件名不合规。")}
         let parent=url.deletingLastPathComponent()
-        let stage=parent.appendingPathComponent(".skimold-"+UUID().uuidString,isDirectory:true)
+        let stage=backup ?? parent.appendingPathComponent(".skimold-"+UUID().uuidString,isDirectory:true)
         if create && fm.fileExists(atPath:url.path){throw Problem("同名文件或目录已存在，请换个名称。")}
         if !create {
             guard root==url,identical(try scan(url),previous) else {throw Problem("磁盘中的文件已改变。请选择“另存为”保留两个版本。")}
@@ -65,7 +65,7 @@ struct Store {
         let result=renamex_np(stage.path,url.path,UInt32(create ? RENAME_EXCL : RENAME_SWAP))
         guard result==0 else { throw Problem("无法安全写入，请另存到可写的本机目录，避免同名文件或网络盘。") }
         clean=false
-        if !create {
+        if !create && backup==nil {
             // Only discard a verified former generation of this dedicated app package.
             if let old=try? scan(stage),identical(old,previous) {try? fm.removeItem(at:stage)}
         }
@@ -189,6 +189,22 @@ extension PackageLibrary {
     func insert(_ files:Files,as name:String)throws {
         var writer=Store()
         try writer.save(files,to:folder(name),create:true)
+    }
+    // Use the backup location as staging. A successful atomic swap leaves
+    // the original directory intact, including empty folders and metadata.
+    func installUpgrade(_ files:Files,over original:Files,at url:URL)throws {
+        guard url.deletingLastPathComponent().standardizedFileURL.path==root.standardizedFileURL.path else{
+            throw Problem("只能自动升级本机包库中的工作包。")
+        }
+        let backups=base.appendingPathComponent("UpgradeBackups",isDirectory:true)
+        if !fm.fileExists(atPath:backups.path) {
+            try fm.createDirectory(at:backups,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+        }
+        let attr=try backups.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey])
+        guard attr.isDirectory==true,attr.isSymbolicLink != true else{throw Problem("升级备份目录不可用，原包已保留。")}
+        let backup=backups.appendingPathComponent(url.lastPathComponent+"-"+UUID().uuidString,isDirectory:true)
+        var writer=Store(root:url,previous:original)
+        try writer.save(files,to:url,create:false,keepOriginalAt:backup)
     }
     func renamePackage(_ name:String,to newName:String)throws -> URL {
         let source=try existing(name),target=try folder(newName)

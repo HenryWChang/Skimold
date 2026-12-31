@@ -65,7 +65,7 @@ final class RecoverySlot {
             guard line.range(of:"^目录：`素材/C[0-9]{2,9}/`$",options:.regularExpression) != nil else{return nil}
             return String(line.dropFirst(7).dropLast(2))
         }
-        try PackageArchive(name:draft.name,files:draft.files,categories:Array(Set(dirs))).validate(resources:resources)
+        let restored=try PackageArchive(name:draft.name,files:draft.files,categories:Array(Set(dirs))).prepared(resources:resources)
         var base=String(draft.name.prefix(74))
         while base.utf8.count>156 {base.removeLast()}
         var suffix=1
@@ -73,7 +73,7 @@ final class RecoverySlot {
             let name=base+" 恢复副本"+(suffix==1 ? "":" \(suffix)")
             let url=try library.folder(name)
             if !fm.fileExists(atPath:url.path) {
-                try library.insert(draft.files,as:name)
+                try library.insert(restored.archive.files,as:name)
                 try discard()
                 return name
             }

@@ -131,11 +131,20 @@ struct PackageArchive {
     // Run the same bundled, versioned Markdown parser as the editor. The input
     // is passed as data, never interpolated into script or loaded as code.
     func validate(resources:URL)throws {
+        _ = try prepared(resources:resources)
+    }
+    func prepared(resources:URL)throws -> (archive:PackageArchive,upgraded:Bool) {
         let code=try ["reading","writing","table","book","blocks","model"].map{try String(contentsOf:resources.appendingPathComponent($0+".js"),encoding:.utf8)}.joined(separator:"\n")
-        guard let context=JSContext(),let fn=context.evaluateScript("(function(name,files,dirs){\n"+code+"\nreturn Model.validateImport(name,files,dirs);\n})") else{throw Self.invalid}
-        let valid=fn.call(withArguments:[name,files,categories])
+        guard let context=JSContext(),let fn=context.evaluateScript("(function(name,files,dirs){\n"+code+"\nreturn Model.prepareImport(name,files,dirs);\n})") else{throw Self.invalid}
+        let overview=fn.call(withArguments:[name,files,categories])
         if let error=context.exception {throw Problem(error.forProperty("message")?.toString() ?? "工作包规则不完整。")}
-        guard valid?.isBoolean==true,valid?.toBool()==true else{throw Self.invalid}
+        guard let overview else{throw Self.invalid}
+        if overview.isNull {return (self,false)}
+        // Never transfer or rewrite unit bodies through the JS bridge on upgrade.
+        guard overview.isString,let text=overview.toString() else{throw Self.invalid}
+        var updated=files
+        updated[Store.overview]=text
+        return (PackageArchive(name:name,files:updated,categories:categories),true)
     }
 }
 
@@ -155,6 +164,20 @@ private enum Delivery {
 }
 
 extension PackageLibrary {
+    // Both explicit open and session restore use this path. Never migrate an
+    // external folder in place or infer the archive version from its name.
+    func openManaged(_ name:String,resources:URL)throws -> (files:Files,upgraded:Bool) {
+        let url=try existing(name)
+        let files=try Store().scan(url)
+        guard files[Store.overview]?.hasPrefix("<!-- Skimold:guide/v1 -->")==true else{return (files,false)}
+        let dirs=try FileManager.default.contentsOfDirectory(atPath:url.appendingPathComponent("素材").path)
+            .filter{$0 != ".DS_Store"}
+        let source=PackageArchive(name:name,files:files,categories:dirs)
+        let (current,upgraded)=try source.prepared(resources:resources)
+        guard upgraded else{throw Problem("无法确认旧版格式，原包已保留。")}
+        try installUpgrade(current.files,over:files,at:url)
+        return (current.files,true)
+    }
     func exportForAI(_ files:Files,name:String,to zip:URL,current:URL?,resources:URL)throws {
         guard let original=files[Store.overview] else{throw Problem("缺少总览。")}
         func load(_ key:String)throws->String {

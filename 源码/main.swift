@@ -180,14 +180,27 @@ final class App:NSObject,NSApplicationDelegate,WKScriptMessageHandler,NSWindowDe
         store=Store();pending=nil;dirty=false
         view.reload()
     }
+    private func openPackage(_ url:URL,session:[String:Any]?=nil)throws {
+        let managed=inLibrary(url)
+        let files:Files,upgraded:Bool
+        if managed {
+            guard let resources=Bundle.main.resourceURL else{throw Problem("找不到内置格式规则。")}
+            (files,upgraded)=try library.openManaged(url.lastPathComponent,resources:resources)
+        } else {
+            files=try store.scan(url)
+            upgraded=false
+        }
+        pending=(url,files)
+        var message:[String:Any]=["opened":files,"name":url.lastPathComponent,"inLibrary":managed,"upgraded":upgraded]
+        if let session {message["session"]=session}
+        send(message)
+    }
     private func startEditor() {
         interrupted=RecoverySlot.interrupted(in:library)
         if interrupted != nil {send(["recoveryOffer":true]);return}
         do {
             if let (url,view)=try library.loadWorkspace(){
-                let files=try store.scan(url)
-                pending=(url,files)
-                send(["opened":files,"name":url.lastPathComponent,"inLibrary":true,"session":view])
+                try openPackage(url,session:view)
                 return
             }
             send(["startPackages":try library.names()])
@@ -333,12 +346,11 @@ final class App:NSObject,NSApplicationDelegate,WKScriptMessageHandler,NSWindowDe
                 let lib=library
                 DispatchQueue.global(qos:.userInitiated).async {
                     do {
-                        let archive=try PackageArchive.read(url)
-                        try archive.validate(resources:resources)
+                        let (archive,upgraded)=try PackageArchive.read(url).prepared(resources:resources)
                         let names=try lib.names()
                         DispatchQueue.main.async {
                             self.incoming=archive
-                            self.send(["importName":archive.name,"names":names])
+                            self.send(["importName":archive.name,"names":names,"upgraded":upgraded])
                         }
                     }catch{
                         DispatchQueue.main.async {self.send(["libraryError":error.localizedDescription,"rejected":true])}
@@ -386,9 +398,7 @@ final class App:NSObject,NSApplicationDelegate,WKScriptMessageHandler,NSWindowDe
                     guard let picked=pick("打开包含 00-总览.md 的包目录") else{send(["cancel":true]);return}
                     url=picked
                 }
-                let files=try store.scan(url)
-                pending=(url,files)
-                send(["opened":files,"name":url.lastPathComponent,"inLibrary":inLibrary(url)])
+                try openPackage(url)
             case "accept":
                 if let (url,files)=pending{clearDraft();store.root=url;store.previous=files}
                 pending=nil

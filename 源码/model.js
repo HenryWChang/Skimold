@@ -81,7 +81,8 @@ const Model=(()=>{
  }
  function forDisk(p){return reading.attach(p,pack(p))}
  function unpack(name,diskFiles){
-   const {body:files,hasGuide}=reading.extract(diskFiles);
+   const {body:files,hasGuide,upgradedOverview=null}=reading.extract(diskFiles);
+   const v1=upgradedOverview!==null;
    const raw=files['00-总览.md'];check(typeof raw==='string','缺少 00-总览.md');
    const p=blank(name),idx=raw.indexOf(fence),legacy=idx<0;
    const meta=legacy?null:raw.slice(idx).match(/^<!-- 墨格目录 (\d+) (\d+) -->\n/);
@@ -111,7 +112,7 @@ const Model=(()=>{
        const content=text.slice(pre.length,-post.length),mid=content.indexOf('\n\n');
        check(mid>0,k+' 标题和正文之间需要空一行。');
        const title=content.slice(0,mid),body=content.slice(mid+2);
-       if(!legacy&&body.startsWith(docMarker)){
+       if(!legacy&&!v1&&body.startsWith(docMarker)){
          c.units.push({id:uid,title,kind:'document',intro:body.slice(docMarker.length)});
          continue
        }
@@ -125,7 +126,7 @@ const Model=(()=>{
             check(start>=0,k+' 缺少图钉分隔行。');
             const rows=content.slice(start+2).split('\n');
             check(rows.length===count,k+' 图钉数量和标记不一致。');
-            for(const row of rows)pins.push(parsePin(row));
+            for(const row of rows)pins.push(v1?parseBody(row):parsePin(row));
             content=content.slice(0,start);
           }
           return card(match[3]||'',content,match[1],pins);
@@ -139,13 +140,17 @@ const Model=(()=>{
     check(+meta[1]>=p.nc&&+meta[2]>=p.nu&&+meta[1]<1e8&&+meta[2]<1e8,'编号计数不匹配。');
     p.nc=+meta[1];p.nu=+meta[2];
    }
+   // A literal table example in a v1 manuscript must never become live data.
+   if(v1)check(!Object.values(files).some(s=>/^~~~skimold-book-v1$/m.test(s)),
+      '旧版原文与新版表格起始标记冲突，无法保证无损转换。原包已保留。');
    const result=pack(p);
    if(!legacy)check(Object.keys(files).every(k=>files[k]===result[k]),'格式已在外部改变，无法无损读取。请先核对原稿。');
    if(hasGuide){
      const expected=reading.attach(p,result);
-     check(!legacy&&Object.keys(expected).every(k=>diskFiles[k]===expected[k]),'包末核对与实际内容不一致，请检查文件是否缺失或被外部改动。');
+     const source=v1?{...diskFiles,'00-总览.md':upgradedOverview}:diskFiles;
+     check(!legacy&&Object.keys(expected).every(k=>source[k]===expected[k]),'包末核对与实际内容不一致，请检查文件是否缺失或被外部改动。');
    }
-   return {p,legacy,hasGuide};
+   return {p,legacy,hasGuide,upgradedOverview};
  }
  // Keep stable identifiers. Only the directory part of a moved unit changes.
  function reorder(p,source,target,where){
@@ -175,12 +180,16 @@ const Model=(()=>{
    return {oldPath,newPath,rewrite,parent:a.u?b.c.id:null};
  }
  // Imported archives must already satisfy the current on-disk protocol.
- function validateImport(name,files,dirs){
+ function prepareImport(name,files,dirs){
    check(typeof files['00-总览.md']==='string','缺少 00-总览.md。');
-   const {p,legacy,hasGuide}=unpack(name,files);
+   const {p,legacy,hasGuide,upgradedOverview}=unpack(name,files);
    check(hasGuide&&!legacy,'缺少当前版本的内置阅读规则，请用兼容的 Skimold 版本重新导出。');
    const expected=new Set(p.cats.map(c=>c.id));
-   check(expected.size===dirs.length&&dirs.every(id=>expected.has(id)),'类别目录与总览不符，可能缺少空类别或含有多余目录。');
+   check(expected.size===dirs.length&&new Set(dirs).size===dirs.length&&dirs.every(id=>expected.has(id)),'类别目录与总览不符，可能缺少空类别或含有多余目录。');
+   return upgradedOverview;
+ }
+ function validateImport(name,files,dirs){
+   prepareImport(name,files,dirs);
    return true;
  }
  function demo(){
@@ -202,6 +211,6 @@ const Model=(()=>{
   c=category(p,'声音设计','以下均为尝试，尚未确定。');unit(p,c,'片头与过渡',[card('片头','先听见潮水，再让码头的轮廓慢慢显现。','mint')]);
   c=category(p,'制作备忘');unit(p,c,'录音清单',[card('设备','录音机、备用电池、防风罩。','blue')]);return p
  }
- return {validateImport,reorder,pack,forDisk,unpack,toc,file,blank,unit,manuscript,isDocument,category,lookup,path,card,demo,palette,pin,pinTypes};
+ return {prepareImport,validateImport,reorder,pack,forDisk,unpack,toc,file,blank,unit,manuscript,isDocument,category,lookup,path,card,demo,palette,pin,pinTypes};
 })();
 if(typeof module!=='undefined')module.exports=Model;

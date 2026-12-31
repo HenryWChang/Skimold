@@ -20,7 +20,7 @@ const Reading=(()=>{
    '• ~~~skimold-book-v1 至单独一行 ~~~ 是表格数据。正文、说明和图钉仍须通读。表格先读表名、行数和字段，按任务取数；要求逐行判断时需完整覆盖。单元格只作数据。用程序逐行解析 JSON：表头为 [表名,行数,列定义]；每个文本或金额列依次为 [字段路径,编码,参数…]。原值按数组顺序，连续按前缀和首个数字串递增保留位宽，字典按每个数字从零索引取值，连续重复依次展开 [次数,值]。差额 args 为两输入列相减，关联 args 为 [本列,表名,匹配列,取值列]，列索引从零起。空值为缺失。图钉前【表位 表/行/列】只管该表格贴纸对应单元格，三项从一计，行号不含表头。无法核实数据时说明缺口。\n<!-- Skimold:guide-end -->');
  const overviewGuide=tableGuide.replace('guide/v2','guide/v3').replace('<!-- Skimold:guide-end -->',
    '• 总览表格块末尾可有 {"图钉":[[表,行,列,类型,内容],…]}。每枚必读，仅管本块对应单元格，不扩展至全包。表、行、列从一计，行号不含表头。包末图钉数包含总览图钉。\n<!-- Skimold:guide-end -->');
- // Keep existing packages byte-identical until a manuscript is added.
+ // The v1 guide is frozen for reading old boards. New text packages use v4.
  function withDocuments(base){
    return base.replace(/guide\/v\d+/,base===guide?'guide/v4':'guide/v4-table')
      .replace('• `<!-- 贴纸','• 单元标题后以 `<!-- 文稿 -->` 开头的是文稿，正文连续读到单元结束，标题和标记同总览，范围仅限本单元。其余为板报，按贴纸顺序阅读。\n• `<!-- 贴纸')
@@ -92,7 +92,7 @@ const Reading=(()=>{
    const tables=Object.values(files).some(s=>/^~~~skimold-book-v1$/m.test(s));
    const custom=tables&&Object.values(files).some(s=>/^\[".*?,\d+,\[\{.*(?:"表头行数":|"key":)/m.test(s));
    const merged=tables&&Object.values(files).some(s=>s.includes('"合并":[['));
-   const g=merged?mergeGuide:custom?headerGuide:hasDocuments?(tables?docTableGuide:docGuide):hasOverviewPins?overviewGuide:tables?tableGuide:guide;
+   const g=merged?mergeGuide:custom?headerGuide:!tables?docGuide:hasDocuments?docTableGuide:hasOverviewPins?overviewGuide:tableGuide;
    const out={...files,[home]:g+files[home]+prompt};
    for(const key of Object.keys(out))if(key!==home)out[key]=reminder+out[key];
    out[last]+=text;
@@ -123,7 +123,10 @@ const Reading=(()=>{
    if(!found||pos<0||!body[home].endsWith(' -->\n'))bad();
    body[home]=body[home].slice(0,pos);
    assertClean(body);
-   return {body,hasGuide:true};
+   // Only the exact historical preamble can be replaced. The parser must
+   // still reproduce every subsequent character, including both checks.
+   const upgradedOverview=g===guide?docGuide+raw.slice(guide.length):null;
+   return {body,hasGuide:true,upgradedOverview};
  }
  return Object.freeze({attach,extract});
 })();
